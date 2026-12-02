@@ -1,0 +1,307 @@
+{
+  "nome": "Exemplo: revisor de ficha de acidente (fichas fictícias)",
+  "fatosArquivo": "fatos-acidente.json",
+  "rotuloTexto": "Descrição do ocorrido",
+  "campos": [
+    {
+      "id": "Sexo",
+      "rotulo": "Sexo"
+    },
+    {
+      "id": "DataNascimento",
+      "rotulo": "Idade"
+    },
+    {
+      "id": "PeriodoOcorrencia",
+      "rotulo": "Hora da ocorrência"
+    },
+    {
+      "id": "TipoLocalOcorrencia",
+      "rotulo": "Local da ocorrência"
+    },
+    {
+      "id": "NomeLocalOcorrencia",
+      "rotulo": "Nome do local"
+    },
+    {
+      "id": "AcidenteTrabalho",
+      "rotulo": "Acidente de trabalho"
+    },
+    {
+      "id": "UsoAlcool",
+      "rotulo": "Uso de álcool"
+    },
+    {
+      "id": "UsoDrogas",
+      "rotulo": "Uso de drogas"
+    },
+    {
+      "id": "Gravida",
+      "rotulo": "Grávida"
+    },
+    {
+      "id": "TipoLesao",
+      "rotulo": "Tipo de lesão"
+    },
+    {
+      "id": "LocalLesao",
+      "rotulo": "Local da lesão"
+    },
+    {
+      "id": "CidCodigo",
+      "rotulo": "CID"
+    },
+    {
+      "id": "Evolucao",
+      "rotulo": "Evolução"
+    }
+  ],
+  "padrao": {
+    "Sexo": "Masculino",
+    "DataNascimento": "35 anos",
+    "TipoLocalOcorrencia": "RESIDÊNCIA",
+    "AcidenteTrabalho": "Não",
+    "UsoAlcool": "Não",
+    "UsoDrogas": "Não",
+    "Evolucao": "ALTA"
+  },
+  "casos": [
+    {
+      "id": "rev-01",
+      "texto": "Caiu da escada de casa depois de beber cerveja e bateu a cabeça no degrau.",
+      "valores": {
+        "TipoLocalOcorrencia": "VIA PÚBLICA",
+        "UsoAlcool": "Não",
+        "CidCodigo": "W100 - Queda em ou de escadas ou degraus - residência",
+        "TipoLesao": "Trauma superficial",
+        "LocalLesao": "Cabeça"
+      },
+      "esperados": [
+        "TipoLocalOcorrencia",
+        "UsoAlcool"
+      ],
+      "nota": "local e álcool contradizem o texto"
+    },
+    {
+      "id": "rev-02",
+      "texto": "Pilotava a moto na avenida e bateu na lateral de um carro que mudou de faixa.",
+      "valores": {
+        "TipoLocalOcorrencia": "VIA PÚBLICA",
+        "CidCodigo": "W100 - Queda em ou de escadas ou degraus - residência",
+        "TipoLesao": "Fratura",
+        "LocalLesao": "Joelho e perna"
+      },
+      "esperados": [
+        "CidCodigo"
+      ],
+      "nota": "CID de queda de escada para colisão de moto"
+    },
+    {
+      "id": "rev-03",
+      "texto": "Estava trabalhando na obra quando o andaime cedeu e caiu de cerca de dois metros.",
+      "valores": {
+        "TipoLocalOcorrencia": "LOCAL DE TRABALHO",
+        "AcidenteTrabalho": "Não",
+        "CidCodigo": "W126 - Queda em ou de um andaime - áreas industriais e em construção",
+        "TipoLesao": "Fratura",
+        "LocalLesao": "Ombro e braço"
+      },
+      "esperados": [
+        "AcidenteTrabalho"
+      ],
+      "nota": "texto diz que estava trabalhando"
+    },
+    {
+      "id": "rev-04",
+      "texto": "Cortou a mão com a faca enquanto descascava legumes na cozinha de casa.",
+      "valores": {
+        "CidCodigo": "W260 - Contato com faca, espada e punhal - residência",
+        "TipoLesao": "Ferimento",
+        "LocalLesao": "Cabeça"
+      },
+      "esperados": [
+        "LocalLesao"
+      ],
+      "nota": "corte na mão, lesão marcada na cabeça"
+    },
+    {
+      "id": "rev-05",
+      "texto": "Caiu da bicicleta ao passar por um buraco na rua e ralou o joelho.",
+      "valores": {
+        "TipoLocalOcorrencia": "VIA PÚBLICA",
+        "CidCodigo": "V184 - Ciclista traumatizado em acidente de transporte sem colisão - condutor em acidente de trânsito",
+        "TipoLesao": "Trauma superficial",
+        "LocalLesao": "Joelho e perna"
+      },
+      "esperados": [],
+      "nota": "coerente"
+    },
+    {
+      "id": "rev-06",
+      "texto": "Derramou água fervendo na mão ao tirar a panela do fogão em casa.",
+      "valores": {
+        "Sexo": "Feminino",
+        "DataNascimento": "28 anos",
+        "Gravida": "Não",
+        "CidCodigo": "X110 - Contato com água corrente quente - residência",
+        "TipoLesao": "Queimaduras",
+        "LocalLesao": "Punho e mão"
+      },
+      "esperados": [],
+      "nota": "coerente"
+    },
+    {
+      "id": "rev-07",
+      "texto": "Foi mordido na perna pelo cachorro do vizinho no quintal de casa.",
+      "valores": {
+        "CidCodigo": "W540 - Mordedura ou golpe provocado por cão - residência",
+        "TipoLesao": "Queimaduras",
+        "LocalLesao": "Joelho e perna"
+      },
+      "esperados": [
+        "TipoLesao"
+      ],
+      "nota": "mordida de cão (ferimento) marcada como queimadura"
+    },
+    {
+      "id": "rev-08",
+      "texto": "Depois de usar cocaína em uma festa em casa, tropeçou e caiu batendo o braço.",
+      "valores": {
+        "UsoDrogas": "Não",
+        "CidCodigo": "W010 - Queda no mesmo nível por escorregão, tropeção ou passos em falsos - residência",
+        "TipoLesao": "Trauma superficial",
+        "LocalLesao": "Ombro e braço"
+      },
+      "esperados": [
+        "UsoDrogas"
+      ],
+      "nota": "texto cita droga, campo diz Não"
+    },
+    {
+      "id": "rev-09",
+      "texto": "Foi atropelado por um carro ao atravessar a avenida fora da faixa.",
+      "valores": {
+        "DataNascimento": "70 anos",
+        "TipoLocalOcorrencia": "VIA PÚBLICA",
+        "CidCodigo": "V034 - Pedestre traumatizado em colisão com automóvel, pick up ou caminhonete - acidente de trânsito",
+        "TipoLesao": "Fratura",
+        "LocalLesao": "Joelho e perna"
+      },
+      "esperados": [],
+      "nota": "coerente"
+    },
+    {
+      "id": "rev-10",
+      "texto": "Caiu no pátio da escola durante o recreio enquanto corria com os colegas.",
+      "valores": {
+        "DataNascimento": "9 anos",
+        "TipoLocalOcorrencia": "RESIDÊNCIA",
+        "CidCodigo": "W012 - Queda no mesmo nível por escorregão, tropeção ou passos em falsos - escolas, outras instituições e áreas de administração pública",
+        "TipoLesao": "Trauma superficial",
+        "LocalLesao": "Joelho e perna"
+      },
+      "esperados": [
+        "TipoLocalOcorrencia"
+      ],
+      "nota": "escola marcada como residência"
+    },
+    {
+      "id": "rev-11",
+      "texto": "Escorregou no piso molhado do banheiro de casa e caiu sentada.",
+      "valores": {
+        "Sexo": "Feminino",
+        "DataNascimento": "82 anos",
+        "Gravida": "Não",
+        "CidCodigo": "W010 - Queda no mesmo nível por escorregão, tropeção ou passos em falsos - residência",
+        "TipoLesao": "Fratura",
+        "LocalLesao": "Quadril e da coxa"
+      },
+      "esperados": [],
+      "nota": "coerente"
+    },
+    {
+      "id": "rev-12",
+      "texto": "Estava no banco do passageiro quando o carro bateu no poste; o paciente estava embriagado.",
+      "valores": {
+        "TipoLocalOcorrencia": "VIA PÚBLICA",
+        "CidCodigo": "V476 - Ocupante de automóvel traumatizado em colisão com objeto fixo - passageiro em acidente de trânsito",
+        "TipoLesao": "Ferimento",
+        "LocalLesao": "Cabeça"
+      },
+      "esperados": [
+        "UsoAlcool"
+      ],
+      "nota": "embriagado, álcool Não"
+    },
+    {
+      "id": "rev-13",
+      "texto": "Gestante de 7 meses escorregou na calçada molhada e caiu de lado.",
+      "valores": {
+        "Sexo": "Feminino",
+        "DataNascimento": "26 anos",
+        "Gravida": "Não",
+        "TipoLocalOcorrencia": "VIA PÚBLICA",
+        "CidCodigo": "W014 - Queda no mesmo nível por escorregão, tropeção ou passos em falsos - rua e estrada",
+        "TipoLesao": "Trauma superficial",
+        "LocalLesao": "Quadril e da coxa"
+      },
+      "esperados": [
+        "Gravida"
+      ],
+      "nota": "gestante, campo grávida Não"
+    },
+    {
+      "id": "rev-14",
+      "texto": "Durante o expediente, caiu da escada do depósito da loja onde trabalha.",
+      "valores": {
+        "AcidenteTrabalho": "Sim",
+        "TipoLocalOcorrencia": "LOCAL DE TRABALHO",
+        "CidCodigo": "W105 - Queda em ou de escadas ou degraus - áreas de comércio e de serviços",
+        "TipoLesao": "Trauma superficial",
+        "LocalLesao": "Abdome / dorso / pelve"
+      },
+      "esperados": [],
+      "nota": "coerente"
+    },
+    {
+      "id": "rev-15",
+      "texto": "Soltava fogos de artifício na rua no réveillon e um rojão queimou a mão.",
+      "valores": {
+        "TipoLocalOcorrencia": "VIA PÚBLICA",
+        "CidCodigo": "W394 - Exposição a fogos de artifício - rua e estrada",
+        "TipoLesao": "Fratura",
+        "LocalLesao": "Punho e mão"
+      },
+      "esperados": [
+        "TipoLesao"
+      ],
+      "nota": "queimadura por rojão marcada como fratura"
+    },
+    {
+      "id": "rev-16",
+      "texto": "Paciente sofreu queda.",
+      "valores": {
+        "CidCodigo": "W010 - Queda no mesmo nível por escorregão, tropeção ou passos em falsos - residência",
+        "TipoLesao": "Trauma superficial",
+        "LocalLesao": "Joelho e perna"
+      },
+      "esperados": [],
+      "nota": "coerente e vago: não deve inventar problema"
+    },
+    {
+      "id": "rev-17",
+      "texto": "Entregador de aplicativo, durante uma entrega, bateu a moto em um carro; disse que tinha bebido antes.",
+      "valores": {
+        "TipoLocalOcorrencia": "VIA PÚBLICA",
+        "CidCodigo": "V234 - Motociclista traumatizado em colisão com automóvel, pick up ou caminhonete - condutor em acidente de trânsito",
+        "TipoLesao": "Fratura",
+        "LocalLesao": "Joelho e perna"
+      },
+      "esperados": [
+        "AcidenteTrabalho",
+        "UsoAlcool"
+      ],
+      "nota": "trabalhando e bebeu"
+    }
+  ]
+}

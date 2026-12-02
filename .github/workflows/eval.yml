@@ -1,0 +1,81 @@
+# Qualidade da IA: roda o eval do revisor com um modelo de verdade (Ollama no próprio runner).
+# Falha se o F1 ficar abaixo do mínimo. Mais lento (~10-15 min): roda toda segunda,
+# quando um PR mexe no revisor/avaliador, ou na mão (Actions > Eval > Run workflow).
+name: Eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      modelo:
+        description: "Modelo do Ollama"
+        default: "qwen2.5:7b"
+      min:
+        description: "F1 mínimo (0-100)"
+        default: "85"
+  schedule:
+    - cron: "17 6 * * 1"   # segunda, 03:17 em São Paulo
+  pull_request:
+    paths:
+      - "src/AiKit.AspNetCore/FactChecker.cs"
+      - "src/AiKit.AspNetCore/FormReviewer.cs"
+      - "tools/AiKit.Eval/**"
+
+permissions:
+  contents: read
+
+jobs:
+  revisor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MODELO: ${{ inputs.modelo || 'qwen2.5:7b' }}
+      MIN: ${{ inputs.min || '85' }}
+      OLLAMA_MODELS: ${{ github.workspace }}/.ollama-models
+      # Configuração do AiKit por variável de ambiente (sem appsettings)
+      AiKit__Chat__Provider: Ollama
+      AiKit__Chat__Endpoint: http://localhost:11434
+      AiKit__Chat__Model: ${{ inputs.modelo || 'qwen2.5:7b' }}
+      AiKit__Embeddings__Provider: Ollama
+      AiKit__Embeddings__Endpoint: http://localhost:11434
+      AiKit__Embeddings__Model: bge-m3
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Cache do modelo
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.ollama-models
+          key: ollama-${{ env.MODELO }}
+
+      - name: Instalar e subir o Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true          # o instalador sobe um serviço; usamos o nosso, com a pasta do cache
+          nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
+          ollama pull "$MODELO"
+
+      - name: Eval do revisor (fichas fictícias)
+        run: |
+          dotnet run --project tools/AiKit.Eval -c Release -- \
+            --root tools/AiKit.Eval/exemplos/revisor \
+            --revisor tools/AiKit.Eval/exemplos/revisor/casos.json \
+            --saida resultados \
+            --min "$MIN"
+
+      - name: Relatório na página da execução
+        if: always()
+        run: |
+          f=$(ls resultados/revisor-*.md 2>/dev/null | tail -1)
+          if [ -n "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; else tail -50 ollama.log >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Guardar relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-revisor
+          path: resultados

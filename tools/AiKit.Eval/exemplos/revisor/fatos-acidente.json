@@ -1,0 +1,273 @@
+{
+  "instructions": "Você lê a DESCRIÇÃO DO OCORRIDO de uma ficha FICTÍCIA de notificação de acidente (exemplo do AiKit).",
+  "facts": [
+    {
+      "name": "local",
+      "description": "o LUGAR físico onde o acidente aconteceu (não a atividade: entregador na rua = rua; loja, depósito ou obra onde trabalha = trabalho)",
+      "field": "TipoLocalOcorrencia",
+      "options": {
+        "casa": [
+          "RESIDÊNCIA"
+        ],
+        "rua": [
+          "VIA PÚBLICA"
+        ],
+        "trabalho": [
+          "LOCAL DE TRABALHO"
+        ],
+        "escola": [
+          "ESCOLA",
+          "CRECHE"
+        ],
+        "bar": [
+          "BAR E AFINS"
+        ],
+        "asilo": [
+          "ASILO"
+        ],
+        "abrigo": [
+          "ABRIGO"
+        ]
+      },
+      "says": {
+        "casa": "aconteceu em casa",
+        "rua": "aconteceu na rua",
+        "trabalho": "aconteceu no local de trabalho",
+        "escola": "aconteceu na escola",
+        "bar": "aconteceu em um bar",
+        "asilo": "aconteceu em um asilo",
+        "abrigo": "aconteceu em um abrigo"
+      }
+    },
+    {
+      "name": "trabalhando",
+      "description": "o texto diz que a pessoa estava trabalhando quando aconteceu (obra, expediente, entrega)",
+      "field": "AcidenteTrabalho",
+      "options": {
+        "sim": [
+          "Sim"
+        ]
+      },
+      "says": {
+        "sim": "a pessoa estava trabalhando"
+      }
+    },
+    {
+      "name": "alcool",
+      "description": "o texto diz que a pessoa bebeu álcool ou estava embriagada",
+      "field": "UsoAlcool",
+      "options": {
+        "sim": [
+          "Sim"
+        ]
+      },
+      "says": {
+        "sim": "a pessoa bebeu ou estava embriagada"
+      }
+    },
+    {
+      "name": "drogas",
+      "description": "o texto diz que a pessoa usou droga (cocaína, maconha, crack etc.)",
+      "field": "UsoDrogas",
+      "options": {
+        "sim": [
+          "Sim"
+        ]
+      },
+      "says": {
+        "sim": "a pessoa usou droga"
+      }
+    },
+    {
+      "name": "gestante",
+      "description": "o texto diz que a pessoa está grávida ou é gestante",
+      "field": "Gravida",
+      "options": {
+        "sim": [
+          "Sim"
+        ]
+      },
+      "says": {
+        "sim": "a pessoa está grávida"
+      }
+    },
+    {
+      "name": "lesao",
+      "description": "o tipo de machucado que o texto descreve (corte, mordida ou perfuração = ferimento; ralado, arranhão ou roxo = arranhao_ou_hematoma; quebrou = fratura; torceu = torcao; queimou = queimadura)",
+      "field": "TipoLesao",
+      "options": {
+        "ferimento": [
+          "Ferimento",
+          "Trauma superficial",
+          "Politraumatismo",
+          "Outros tipos de lesão"
+        ],
+        "queimadura": [
+          "Queimaduras",
+          "Politraumatismo",
+          "Outros tipos de lesão"
+        ],
+        "fratura": [
+          "Fratura",
+          "Politraumatismo",
+          "Outros tipos de lesão"
+        ],
+        "torcao": [
+          "Luxação / Entorse / Distensão",
+          "Trauma tendões, músculos",
+          "Outros tipos de lesão"
+        ],
+        "arranhao_ou_hematoma": [
+          "Trauma superficial",
+          "Ferimento",
+          "Outros tipos de lesão"
+        ]
+      },
+      "says": {
+        "ferimento": "houve corte, mordida ou perfuração",
+        "queimadura": "houve queimadura",
+        "fratura": "houve fratura",
+        "torcao": "houve torção",
+        "arranhao_ou_hematoma": "houve arranhão ou hematoma"
+      }
+    },
+    {
+      "name": "parte_do_corpo",
+      "description": "a parte do corpo machucada, SÓ se o texto a cita pelo nome (cabeça, mão, joelho…). Não deduza pela forma da queda: \"caiu sentada\" ou \"caiu de lado\" = nao_informado",
+      "field": "LocalLesao",
+      "options": {
+        "cabeca": [
+          "Cabeça",
+          "Olho e/ou órbita ocular",
+          "Ouvido",
+          "Múltiplas regiões do corpo",
+          "Outros (especificar)"
+        ],
+        "pescoco": [
+          "Pescoço",
+          "Múltiplas regiões do corpo",
+          "Outros (especificar)"
+        ],
+        "tronco": [
+          "Tórax",
+          "Abdome / dorso / pelve",
+          "Tronco, nível não especificado",
+          "Coluna, segmento não especificado",
+          "Múltiplas regiões do corpo",
+          "Outros (especificar)"
+        ],
+        "braco": [
+          "Ombro e braço",
+          "Cotovelo e antebraço",
+          "Membro superior, nível não especificado",
+          "Múltiplas regiões do corpo",
+          "Outros (especificar)"
+        ],
+        "mao": [
+          "Punho e mão",
+          "Membro superior, nível não especificado",
+          "Múltiplas regiões do corpo",
+          "Outros (especificar)"
+        ],
+        "quadril_ou_coxa": [
+          "Quadril e da coxa",
+          "Abdome / dorso / pelve",
+          "Membro inferior, nível não especificado",
+          "Múltiplas regiões do corpo",
+          "Outros (especificar)"
+        ],
+        "joelho_ou_perna": [
+          "Joelho e perna",
+          "Membro inferior, nível não especificado",
+          "Múltiplas regiões do corpo",
+          "Outros (especificar)"
+        ],
+        "pe": [
+          "Tornozelo e pé",
+          "Membro inferior, nível não especificado",
+          "Múltiplas regiões do corpo",
+          "Outros (especificar)"
+        ]
+      },
+      "says": {
+        "cabeca": "machucou a cabeça",
+        "pescoco": "machucou o pescoço",
+        "tronco": "machucou o tronco",
+        "braco": "machucou o braço",
+        "mao": "machucou a mão",
+        "quadril_ou_coxa": "machucou o quadril ou a coxa",
+        "joelho_ou_perna": "machucou o joelho ou a perna",
+        "pe": "machucou o pé"
+      }
+    },
+    {
+      "name": "tipo_de_acidente",
+      "description": "o que causou o acidente",
+      "field": "CidCodigo",
+      "prefix": true,
+      "skipFieldPrefixes": [
+        "S",
+        "T"
+      ],
+      "options": {
+        "atropelamento": [
+          "V0"
+        ],
+        "bicicleta": [
+          "V1"
+        ],
+        "moto": [
+          "V2"
+        ],
+        "carro": [
+          "V0",
+          "V4",
+          "V5",
+          "V6",
+          "V8"
+        ],
+        "queda": [
+          "W0",
+          "W1"
+        ],
+        "cachorro": [
+          "W54"
+        ],
+        "faca_ou_objeto_cortante": [
+          "W25",
+          "W26",
+          "W27"
+        ],
+        "liquido_quente_ou_fogo": [
+          "X0",
+          "X1"
+        ],
+        "fogos_de_artificio": [
+          "W39",
+          "X0"
+        ],
+        "afogamento": [
+          "W6"
+        ],
+        "choque_eletrico": [
+          "W85",
+          "W86",
+          "W87"
+        ]
+      },
+      "says": {
+        "atropelamento": "foi um atropelamento",
+        "bicicleta": "foi um acidente de bicicleta",
+        "moto": "foi um acidente de moto",
+        "carro": "foi um acidente de carro",
+        "queda": "foi uma queda",
+        "cachorro": "foi mordida de cachorro",
+        "faca_ou_objeto_cortante": "foi com faca ou objeto cortante",
+        "liquido_quente_ou_fogo": "foi com líquido quente ou fogo",
+        "fogos_de_artificio": "foi com fogos de artifício",
+        "afogamento": "foi afogamento",
+        "choque_eletrico": "foi choque elétrico"
+      }
+    }
+  ]
+}
