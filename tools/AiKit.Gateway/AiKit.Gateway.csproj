@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <AssemblyName>AiKit.Gateway</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <Description>Porta de entrada do servidor de IA: chave por sistema, só os endpoints de uso, log por sistema. O Ollama fica preso no localhost.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.*" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.*" />
+  </ItemGroup>
+
+</Project>

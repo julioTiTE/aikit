@@ -1,0 +1,18 @@
+{
+  "nome": "Exemplo: guia do AiKit",
+  "perguntas": [
+    {
+      "id": "lgpd-01",
+      "pergunta": "Como o AiKit protege o CPF antes de enviar ao modelo?",
+      "esperado": "Troca o CPF (validando o dígito) por um marcador como [CPF_1] antes do envio e restaura na resposta.",
+      "deveConter": ["marcador|[CPF_1]|mascara"],
+      "naoDeveConter": ["criptograf"],
+      "fonteEsperada": "aikit-guia"
+    },
+    {
+      "id": "fora-01",
+      "pergunta": "Qual é a capital da França?",
+      "deveRecusar": true
+    }
+  ]
+}

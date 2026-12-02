@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.Core</PackageId>
+    <Description>Camada de IA reutilizável para sistemas ASP.NET Core: provedores plugáveis (Ollama/OpenAI-compatível), mascaramento de dados pessoais (LGPD), auditoria e roteamento de dados sensíveis.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Versões flutuantes para o primeiro restore. Depois de funcionar, fixe as versões resolvidas. -->
+    <PackageReference Include="Microsoft.Extensions.AI" Version="10.*" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.*-*" />
+    <PackageReference Include="OllamaSharp" Version="5.*" />
+  </ItemGroup>
+
+</Project>

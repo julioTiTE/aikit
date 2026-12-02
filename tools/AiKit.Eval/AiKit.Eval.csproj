@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>aikit-eval</AssemblyName>
+    <RootNamespace>AiKit.Eval</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AiKit.Core\AiKit.Core.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Rag\AiKit.Rag.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.AspNetCore\AiKit.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

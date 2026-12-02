@@ -1,0 +1,321 @@
+# AiKit: IA plugável para os sistemas ASP.NET / C#
+
+Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET, com
+**LGPD, auditoria e troca de fornecedor resolvidas uma vez só**.
+
+---
+
+## 1. A estratégia: kit primeiro, depois um piloto por sistema
+
+| Opção | Problema |
+|---|---|
+| Só fazer IA dentro de cada sistema | Repete provedor, mascaramento de CPF/CNS, auditoria e custo em cada projeto. Cada um fica de um jeito. |
+| Só construir uma plataforma isolada | Ninguém usa: falta um problema real validando. |
+| **Kit + piloto** ✅ | O kit (esta solução) concentra a parte difícil; cada sistema só escreve a funcionalidade de negócio. |
+
+**Dois modos de conectar o kit:**
+
+```
+ Sistemas .NET Core / .NET 10            Sistemas legados (WebForms/.NET Framework),
+ (SISPRO, SAMU Digital, MONITORA...)     outras linguagens, Power Automate...
+            │                                          │
+   referência NuGet (in-process)              HTTP (AiKit.Sample.Api como gateway)
+            │                                          │
+            └──────────────┬───────────────────────────┘
+                           ▼
+   seu código → FunctionInvocation (agente/tools) → OpenTelemetry → Auditoria → LGPD → provedor
+                                                                                 │
+                                                       ┌─────────────────────────┼─────────────────┐
+                                                    Ollama (local)     OpenAI / Azure OpenAI    Gemini, vLLM...
+```
+
+---
+
+## 2. O que já vem pronto
+
+| Peça | O que faz | Termos das vagas |
+|---|---|---|
+| `AiProviderFactory` | Troca Ollama ↔ OpenAI/Azure/Gemini só no appsettings | Seleção de fornecedores, LLMs |
+| `GovernanceChatClient` | Mascara CPF (com dígito), CNS, e-mail, telefone, CEP e nomes conhecidos **antes** de enviar; restaura na resposta (inclusive em streaming e nos argumentos das tools). Políticas: `Mask`, `RouteToLocal`, `Block` | LGPD aplicada a IA, governança, segurança |
+| `AuditChatClient` | Usuário, funcionalidade, modelo, tokens, latência, hash do prompt (não guarda o texto) | Observabilidade, custo, rastreabilidade |
+| OpenTelemetry | Traces/métricas GenAI padrão (Aspire, Jaeger, App Insights, Prometheus) | LLMOps |
+| `AiKit.Rag` | Chunking, embeddings, pgvector com HNSW, resposta **citando fontes**, limiar de relevância | RAG, embeddings, busca semântica, banco vetorial |
+| Sample API | Chat e agente com **SSE streaming**, RAG, página de testes | Streaming de tokens, UX de latência, tool calling, agent loop |
+| Testes | Mascaramento, validação de documentos, streaming, chunker | Testes automatizados |
+
+---
+
+## 3. Rodando (≈15 min)
+
+Pré-requisitos: .NET 10 SDK e Docker.
+
+```bash
+docker compose up -d
+docker exec -it aikit-ollama ollama pull qwen3:8b
+docker exec -it aikit-ollama ollama pull nomic-embed-text
+
+dotnet build
+dotnet test
+dotnet run --project samples/AiKit.Sample.Api --launch-profile casa
+```
+
+Abra a URL que aparecer no console (ex.: `http://localhost:5xxx`). Testes rápidos:
+
+1. **Chat:** "meu CPF é 529.982.247-25, me explique o que é o SUS" → no log aparece
+   `Dados pessoais mascarados (CPF)`: o modelo só recebeu `[CPF_1]`.
+2. **Agente:** "quais unidades tem na zona leste?" / "DUM foi 2026-05-01, qual a idade gestacional?"
+3. **RAG:** indexe um manual (texto) em "Indexar documento", depois pergunte no modo RAG.
+
+> Sem GPU, o `qwen3:8b` pode ficar lento. Para testar a velocidade, use um modelo menor
+> (`qwen3:4b`) ou uma chave de API com `Provider: OpenAICompatible`.
+> **Nunca** use dado real de paciente com provedor externo sem aprovação formal (DPO/gestão).
+
+### Modo escritório (sem Docker)
+
+Para máquinas corporativas em que o Docker/WSL não roda (ou não é permitido):
+
+| Peça | Em casa | No escritório |
+|---|---|---|
+| Base vetorial | PostgreSQL + pgvector (Docker) | **Arquivo JSON** (`Store: File`) |
+| Modelo | Ollama no Docker | **Ollama nativo para Windows** (mesma porta 11434, sem virtualização) ou chave de API com dados fictícios |
+
+```powershell
+# Ollama nativo (se a TI permitir a instalação): https://ollama.com/download/windows
+ollama pull qwen3:4b
+ollama pull nomic-embed-text
+
+dotnet build
+dotnet test
+dotnet run --project samples/AiKit.Sample.Api   # perfil "escritorio" é o padrão (Store=File)
+```
+
+O código dos sistemas é o mesmo nos dois modos. Só muda o `appsettings`.
+
+### Usando um provedor na nuvem
+
+```json
+"Chat": { "Provider": "OpenAICompatible", "Model": "gpt-4.1-mini" }
+```
+```bash
+dotnet user-secrets set "AiKit:Chat:ApiKey" "sk-..." --project samples/AiKit.Sample.Api
+```
+Azure OpenAI: `"Endpoint": "https://<recurso>.openai.azure.com/openai/v1/"`, com `Model` igual ao nome do deployment.
+
+Para usar a nuvem em geral e o modelo local quando houver dado pessoal:
+```json
+"Chat":      { "Provider": "OpenAICompatible", "Model": "gpt-4.1-mini" },
+"LocalChat": { "Provider": "Ollama", "Model": "qwen3:8b" },
+"Pii":       { "Policy": "RouteToLocal" }
+```
+
+---
+
+## 4. Plugando num sistema seu (ex.: SISPRO)
+
+```csharp
+// Program.cs
+builder.Services.AddAiKit(builder.Configuration);
+builder.Services.AddAiKitRag(builder.Configuration); // se for usar RAG
+```
+
+```csharp
+// Qualquer serviço / controller / componente Blazor
+public class ResumoAtendimentoService(IChatClient ai)
+{
+    public async Task<string> ResumirAsync(Atendimento a, CancellationToken ct)
+    {
+        var options = AiKitChatOptions.ForFeature(
+            "sispro.resumo-atendimento",
+            sensitiveTerms: [a.Paciente.Nome, a.Paciente.NomeMae]); // o sistema SABE o que é pessoal
+
+        var r = await ai.GetResponseAsync(
+        [
+            new(ChatRole.System, "Resuma o atendimento em até 5 tópicos objetivos."),
+            new(ChatRole.User, a.Evolucao)
+        ], options, ct);
+
+        return r.Text;
+    }
+}
+```
+
+Para gravar a auditoria no banco do sistema, implemente `IAiAuditSink` e registre **antes** do `AddAiKit`:
+```csharp
+builder.Services.AddSingleton<IAiAuditSink, AuditoriaIaSqlSink>(); // singleton: abra a conexão dentro do WriteAsync
+```
+
+### 4.0 Assistente pronto em qualquer sistema (`AiKit.AspNetCore`, desde a 0.2)
+
+O assistente do SIVA virou pacote. Em qualquer sistema ASP.NET Core (.NET 8+), seja MVC, Razor Pages ou Blazor:
+
+1. **Pacotes**: `AiKit.Core`, `AiKit.Rag`, `AiKit.AspNetCore`.
+2. **Program.cs**:
+   ```csharp
+   builder.Services.AddAiKit(cfg).AddAiKitRag(cfg).AddAiKitAssistant(cfg);
+   ...
+   app.UseAuthentication();
+   app.UseAuthorization();
+   app.MapAiKitAssistant();          // /aikit/assistente/widget.js, /config, /ask, /status
+   ```
+3. **Página** (layout ou só nas telas que terão o assistente):
+   ```html
+   <script src="~/aikit/assistente/widget.js" defer></script>
+   ```
+4. **Documentos**: crie a pasta `docs-ia` com os .pdf/.md/.txt do sistema e inclua-a no publish (veja o trecho de `.csproj` no guia de produção).
+5. **appsettings**, seção `AiKit:Assistant`: `Enabled`, os textos (`Title`, `Greeting`, `Notice`…), a cor, as sugestões por tela,
+   os nomes amigáveis dos documentos, os limites e a `StatusPolicy`. A seção `AiKit:Rag` continua valendo para a busca e o prompt.
+
+O que vem pronto: painel (botão flutuante, streaming, fonte discreta com o trecho ao clicar, aviso quando dados pessoais
+são ocultados, sugestões por etapa), máscara LGPD antes de tudo, auditoria, limite por usuário e de respostas simultâneas,
+sincronização da pasta de documentos com nova tentativa, página de status e token antifalsificação.
+
+**Quem pode usar**: por padrão, qualquer usuário logado (ou a `AccessPolicy`). Para uma regra do sistema, como o RBAC por tela:
+```csharp
+public sealed class MeuAcesso(IPermissaoService p) : IAssistantAccess
+{
+    public ValueTask<bool> CanUseAsync(HttpContext ctx) => ValueTask.FromResult(p.Pode("MINHA_TELA", AcaoPermissao.Ver));
+}
+builder.Services.AddScoped<IAssistantAccess, MeuAcesso>();   // DEPOIS do AddAiKitAssistant
+```
+
+**Avaliação dos usuários (0.2.1)**: cada resposta mostra "Ajudou? 👍 👎" (`Feedback`, padrão ligado). As avaliações
+ficam em `App_Data/aikit-feedback.jsonl`, já mascaradas, e o administrador vê em `{RoutePrefix}/feedback?so=negativas`.
+Cada 👎 é uma pergunta real: vira caso no avaliador e correção nos documentos. Para gravar no banco, implemente
+`IAssistantFeedbackSink`. "Oi", "bom dia" e "obrigado" têm resposta pronta, sem chamar o modelo (`SmallTalk`).
+
+**Velocidade sem GPU (0.2.2)**: cache de respostas (`AnswerCache`). A mesma dúvida, escrita do mesmo jeito ou quase,
+volta na hora, sem chamar o modelo. Ele esvazia sozinho quando os documentos mudam, e um 👎 tira a pergunta do cache.
+As sugestões da configuração são respondidas em segundo plano ao iniciar (`WarmUpSuggestions`), então os botões de
+sugestão respondem na hora. A busca roda com e sem a etapa e junta os dois resultados, para achar também perguntas gerais.
+
+**Servidor de IA central com chave por sistema (`tools/AiKit.Gateway`)**: o Ollama fica preso no `127.0.0.1`
+e a rede entra pelo gateway (porta 11500). Cada sistema tem a própria chave (`AiKit:Chat:ApiKey`/`AiKit:Embeddings:ApiKey`,
+enviadas como `Bearer`). Só os endpoints de uso passam (baixar ou apagar modelos pela rede fica bloqueado), e o log mostra
+qual sistema chamou. Protege o servidor mesmo sem firewall. Também é a base do serviço central de IA da SMS.
+
+**Etapa/tela atual** (melhora a busca e escolhe as sugestões): `StageSelector` com um seletor CSS, um elemento com
+`data-aikit-stage="Paciente"` ou, por JavaScript, `AiKitAssistant.setStage("Paciente")`.
+
+Sistemas legados em .NET Framework (WebForms) não carregam o pacote. Para eles, o caminho é um serviço central de IA
+que sirva o mesmo painel (próximo passo do roteiro).
+
+---
+
+## 4.1 A tela do AiKit (`samples/AiKit.Sample.Api/wwwroot`)
+
+HTML/CSS/JS puro (núcleo 3D em Three.js, mergulho no scroll com GSAP, vidro, molas, selo LGPD),
+servido pela própria API e ligado ao backend real por **um único endpoint**:
+
+```
+POST /api/playground/stream   { "mode": "chat" | "agent" | "rag", "messages": [{ "role", "content" }] }
+→ SSE: privacy · stage · sources · tool · tool-result · token · error · usage · done
+```
+
+```powershell
+# escritório (perfil padrão: base vetorial em arquivo, Ollama local)
+dotnet run --project samples/AiKit.Sample.Api
+
+# casa (Postgres/pgvector do docker-compose)
+dotnet run --project samples/AiKit.Sample.Api --launch-profile casa
+```
+
+Abra `http://localhost:5280`. Na primeira execução, os arquivos de `docs/` são indexados no RAG em segundo plano.
+
+| Arquivo | Papel |
+|---|---|
+| `js/aikit-core3d.js` | Núcleo 3D (partículas na GPU), mergulho, explosão, fundo vivo e **qualidade adaptativa**: abaixo de ~45 fps liga o modo leve |
+| `js/aikit-ui.js` | Botão magnético, abas, cadeado com mola, tilt 3D, entrada com mola, contadores |
+| `js/aikit-stream.js` | Cliente SSE, renderização incremental do Markdown, citações `[n]`, espelho do mascaramento |
+| `js/main.js` | Orquestração da tela |
+| `PlaygroundEndpoint.cs` | O endpoint SSE (qualquer front consome: HTML, WebForms, Blazor, React) |
+
+Por que HTML/JS e não Blazor para esta tela: as animações rodam no navegador de qualquer jeito, e o
+Blazor só acrescenta camadas (circuito, interop, CSS isolado, assets estáticos) onde algo pode falhar
+em silêncio. Para um sistema que já é Blazor (ex.: SAMU Digital), os mesmos módulos `aikit-*.js`
+podem ser importados via `IJSRuntime` e o endpoint SSE continua o mesmo.
+
+---
+
+## 4.2 Avaliação automática (`tools/AiKit.Eval`)
+
+Mede a precisão de um assistente RAG com perguntas e respostas esperadas, usando **a mesma configuração do
+sistema** (appsettings, base vetorial, prompt). Cada rodada gera um relatório `.md` + `.json` e é comparada
+com a anterior (quais perguntas melhoraram ou pioraram).
+
+```powershell
+dotnet run --project tools/AiKit.Eval -- --root <pasta do sistema> --perguntas perguntas.json
+dotnet run --project tools/AiKit.Eval -- ... --modelo qwen2.5:7b --temperatura 0 --topk 3 --juiz --min 85
+```
+
+Verificações determinísticas: conteúdo obrigatório (`deveConter`, com `|` para alternativas), erros proibidos
+(`naoDeveConter`), citação `[n]`, citação inexistente, fonte esperada buscada/citada e recusa fora do tema.
+Opcional: LLM como juiz (`--juiz`, nota 0-2 contra o campo `esperado`). Exemplo em `tools/AiKit.Eval/exemplos`.
+
+Novidades da 0.1.1 no RAG (`AiKit:Rag`): `Temperature` (padrão 0,1), `MaxOutputTokens` (padrão 600),
+`SystemPromptFile` (prompt em arquivo, compartilhado entre sistema e avaliador), `Feature` (nome na auditoria)
+e `NotFoundMessage`.
+
+Na 0.1.2: fatiador por seções de Markdown (cada trecho leva o caminho dos títulos, ex.: `Seção: Etapa 2 > Documento`),
+cortes que nunca quebram palavras e `QuestionReminder` (lembrete curto depois da pergunta, que melhora a obediência
+de modelos pequenos). Mudou o fatiador: **reindexe** as bases existentes.
+
+Na 0.1.3: `DocumentLoader` (PDF por página, .md, .txt) e `RagService.IngestFolderAsync` no próprio AiKit.Rag;
+no avaliador, `trechoEsperado` (verificação "buscou o trecho certo", que separa erro de busca de erro do modelo)
+e base separada para testar outro embedding: `--embeddings bge-m3 --base teste.json --indexar docs`.
+
+Na 0.1.4:
+- **Busca híbrida** (`AiKit:Rag:Search` = `Hybrid`, o novo padrão; `Vector` volta ao comportamento anterior).
+  Junta a busca por vetor com a busca por palavra-chave e combina as duas por posição (RRF). A palavra-chave usa BM25
+  em memória no `File` e a busca textual do PostgreSQL (`portuguese`, índice GIN criado sozinho) no `Postgres`.
+  Pega termos exatos que o vetor perde ("Acidente de trabalho", "B.E.", códigos). `HybridCandidates` (padrão 20)
+  diz quantos candidatos cada busca traz antes do corte em `TopK`.
+- Marcadores de dados pessoais (`[CPF_1]`) saem da **consulta de busca**. O modelo continua recebendo a pergunta mascarada.
+- **PDF mais limpo**: cabeçalho e rodapé repetidos nas páginas e linhas `_____` saem antes de indexar. **Reindexe.**
+- **Resposta degenerada**: se o modelo responder só `[1]`, o AiKit pede de novo uma vez com `RetryReminder`.
+  No streaming, só o começo da resposta fica retido, até umas palavras de verdade.
+- No avaliador: `--busca vetor|hibrida`. O relatório mostra qual busca achou cada trecho (vetor, palavra ou ambas)
+  e o `--indexar` avisa quando um `.md` não tem títulos `#`.
+- `bge-m3` usa `Dimensions` = 1024 no pgvector.
+
+Na 0.1.5: **segunda tentativa após recusa**. Se o modelo responder "Não encontrei…" (`RefusalMarker`) e o melhor
+trecho estiver a até `RefusalRetryMaxDistance` (padrão 0,45; `null` desliga), o AiKit pede de novo uma vez,
+apontando esse trecho (`RefusalRetryReminder`). Perguntas fora do tema ficam acima de 0,55 e não repetem.
+Recusas finais saem sem citação. No streaming, o começo fica retido enquanto pode ser "[1]" ou uma recusa.
+
+Na 0.1.6 (pronto para servidores separados):
+- **`RagService.SyncFolderAsync(pasta)`**: deixa a base igual à pasta. Indexa o que é novo, reindexa só o que mudou
+  (impressão digital do texto + modelo de embedding + fatiamento) e remove o que saiu da pasta. Pasta vazia não apaga nada.
+  Trocar o modelo de embedding faz reindexar tudo sozinho. As impressões digitais ficam em `<base>.fontes.json` (File)
+  ou na tabela `<tabela>_fontes` (Postgres). Na primeira sincronização de uma base antiga, tudo é reindexado uma vez.
+- **`RagService.CheckAsync()`**: diagnóstico para página de status (o serviço de embeddings responde? quantas fontes?).
+- **`TimeoutSeconds`** por provedor (padrão 300; o padrão do .NET era 100 s) e, no Ollama, `ApiKey` vira
+  `Authorization: Bearer`, para usar o Ollama atrás de um proxy reverso com autenticação.
+
+---
+
+## 5. Roteiro: um piloto por sistema
+
+| # | Sistema | Funcionalidade | Usa do kit | Risco LGPD |
+|---|---|---|---|---|
+| 1 | **SISPRO** | "Pergunte ao manual": RAG sobre manuais, portarias e regras do sistema | Rag | Baixo (sem paciente) |
+| 2 | **SICAD** | Documentação do legado com Claude Code + RAG sobre o código/SQL | Rag | Baixo |
+| 3 | **SAMU Digital** | Copiloto do regulador: resumo da ocorrência e sugestão de classificação; **o humano confirma**. Streaming no Blazor | Core + streaming | Alto → `RouteToLocal` |
+| 4 | **MONITORA SINASC** | Agente que explica inconsistências das DNVs (regras C# como tools + texto do LLM) | Core + tools | Médio |
+| 5 | **SIVA/SH0882** | Servidor **MCP** em C# expondo consultas SIGA (somente leitura) para agentes | Core + MCP | Médio |
+
+Próximas evoluções do kit:
+- `AiKit.Mcp`: servidor MCP genérico (SDK oficial C# `ModelContextProtocol`)
+- `AiKit.Agents`: workflows multiagente com Microsoft Agent Framework 1.0
+- `AiKit.Evals`: avaliação automática no CI (`Microsoft.Extensions.AI.Evaluation`)
+- Defesa contra prompt injection em documentos/tool results, e limite de custo por usuário
+
+---
+
+## 6. Regras de segurança do kit
+
+1. Tool de **leitura** primeiro; tool que altera dados só com confirmação humana.
+2. Conteúdo de documento/ferramenta é **dado, não instrução** (o system prompt do RAG já diz isso).
+3. Mascaramento por regex reduz o risco mas não é perfeito: nomes e texto livre exigem `sensitiveTerms`
+   ou modelo local.
+4. Hash na auditoria, nunca o prompt completo.
+5. Chaves em user-secrets / variável de ambiente / Key Vault, nunca no Git.

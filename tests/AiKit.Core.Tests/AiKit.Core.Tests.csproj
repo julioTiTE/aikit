@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
+    <PackageReference Include="xunit" Version="2.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AiKit.AspNetCore\AiKit.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Core\AiKit.Core.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Rag\AiKit.Rag.csproj" />
+    <ProjectReference Include="..\..\tools\AiKit.Eval\AiKit.Eval.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

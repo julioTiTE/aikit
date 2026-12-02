@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.AspNetCore</PackageId>
+    <Description>Assistente de IA pronto para qualquer sistema ASP.NET Core (MVC, Razor Pages, Blazor): painel, streaming, fontes, LGPD, limites, indexação e status. Uma linha no Program.cs e uma tag script na página.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.Core\AiKit.Core.csproj" />
+    <ProjectReference Include="..\AiKit.Rag\AiKit.Rag.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- O painel vai dentro da DLL e é servido pelo próprio endpoint: não depende de wwwroot nem de static web assets -->
+    <EmbeddedResource Include="Assets\aikit-assistant.js" LogicalName="AiKit.AspNetCore.aikit-assistant.js" />
+    <EmbeddedResource Include="Assets\aikit-assistant.css" LogicalName="AiKit.AspNetCore.aikit-assistant.css" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.Rag</PackageId>
+    <Description>RAG (busca semântica + respostas com fontes) usando PostgreSQL + pgvector.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.Core\AiKit.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="9.*" />
+    <PackageReference Include="PdfPig" Version="0.1.*" />
+  </ItemGroup>
+
+</Project>

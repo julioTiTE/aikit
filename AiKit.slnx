@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AiKit.Core/AiKit.Core.csproj" />
+    <Project Path="src/AiKit.Rag/AiKit.Rag.csproj" />
+    <Project Path="src/AiKit.AspNetCore/AiKit.AspNetCore.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/AiKit.Eval/AiKit.Eval.csproj" />
+    <Project Path="tools/AiKit.Gateway/AiKit.Gateway.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AiKit.Core.Tests/AiKit.Core.Tests.csproj" />
+  </Folder>
+</Solution>

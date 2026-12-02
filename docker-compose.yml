@@ -1,0 +1,36 @@
+# Infra local: PostgreSQL com pgvector + Ollama (modelos rodando na sua máquina, sem enviar dados para fora)
+#   docker compose up -d
+#   docker exec -it aikit-ollama ollama pull qwen3:8b
+#   docker exec -it aikit-ollama ollama pull nomic-embed-text
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: aikit-postgres
+    environment:
+      POSTGRES_DB: aikit
+      POSTGRES_USER: aikit
+      POSTGRES_PASSWORD: aikit
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: aikit-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    # Com GPU NVIDIA, descomente:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+volumes:
+  pgdata:
+  ollama:

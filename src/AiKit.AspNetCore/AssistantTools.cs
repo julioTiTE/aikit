@@ -1,0 +1,108 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using AiKit.Rag;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace AiKit.AspNetCore;
+
+/// <summary>
+/// Ferramentas que o assistente pode usar para consultar o sistema (function calling).
+/// Cada sistema implementa as suas (ex.: SIVA: CID e unidades; SISPRO: procedimentos) com os serviços que já tem.
+/// Regras: só LEITURA; nunca dado de paciente sem aprovação; o texto que a função devolve é mostrado ao usuário.
+/// </summary>
+public interface IAssistantToolset
+{
+    /// <summary>
+    /// Filtro rápido, sem modelo: a pergunta tem cara de consulta (fala de "CID", "unidade", um código…)?
+    /// Só nesse caso o modelo é consultado para escolher a ferramenta; o resto vai direto para os documentos.
+    /// </summary>
+    bool Handles(string question);
+
+    /// <summary>As funções. Use AIFunctionFactory.Create(metodo, "nome_da_ferramenta", "o que ela faz").</summary>
+    IEnumerable<AIFunction> CreateTools();
+}
+
+public static class AssistantTools
+{
+    /// <summary>A pergunta cita alguma destas palavras? Ignora acentos e maiúsculas; compara palavra inteira.</summary>
+    public static bool Mentions(string? text, params string[] words)
+    {
+        var folded = " " + Normalize(text) + " ";
+        return words.Any(w => Normalize(w) is { Length: > 0 } n && folded.Contains(" " + n + " ", StringComparison.Ordinal));
+    }
+
+    /// <summary>Texto do resultado de uma função (string, JSON ou objeto).</summary>
+    public static string? ResultText(object? result) => result switch
+    {
+        null => null,
+        string s => s,
+        JsonElement { ValueKind: JsonValueKind.String } e => e.GetString(),
+        JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
+        JsonElement e => e.GetRawText(),
+        _ => result.ToString(),
+    };
+
+    private static string Normalize(string? text) =>
+        Regex.Replace(TextTerms.Fold(text ?? ""), "[^a-z0-9]+", " ").Trim();
+}
+
+public static class AssistantToolsServiceCollectionExtensions
+{
+    /// <summary>Registra as ferramentas de um sistema. Pode chamar várias vezes (uma por conjunto).</summary>
+    public static IServiceCollection AddAiKitAssistantTools<T>(this IServiceCollection services)
+        where T : class, IAssistantToolset
+    {
+        services.AddScoped<IAssistantToolset, T>();
+        return services;
+    }
+}
+
+/// <summary>Guarda o que as ferramentas devolveram nesta pergunta.</summary>
+internal sealed class ToolCapture
+{
+    private readonly ConcurrentQueue<(string Name, string Text)> items = new();
+
+    public void Add(string name, string? text)
+    {
+        if (!string.IsNullOrWhiteSpace(text)) items.Enqueue((name, text.Trim()));
+    }
+
+    public bool Any => !items.IsEmpty;
+    public string Names => string.Join(",", items.Select(i => i.Name).Distinct());
+    public string Text => string.Join("\n\n", items.Select(i => i.Text).Distinct());
+}
+
+/// <summary>
+/// Embrulha a função do sistema: guarda o resultado e encerra o ciclo do agente logo depois
+/// (Terminate). Assim o modelo é chamado UMA vez só (para escolher a ferramenta), e não de novo para
+/// reescrever o resultado: no servidor sem GPU, isso economiza dezenas de segundos.
+/// </summary>
+internal sealed class CapturingFunction(AIFunction inner, ToolCapture capture, ILogger log) : AIFunction
+{
+    public override string Name => inner.Name;
+    public override string Description => inner.Description;
+    public override JsonElement JsonSchema => inner.JsonSchema;
+    public override JsonSerializerOptions JsonSerializerOptions => inner.JsonSerializerOptions;
+
+    protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
+    {
+        object? result;
+        try
+        {
+            result = await inner.InvokeAsync(arguments, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            log.LogError(ex, "Assistente IA: falha na ferramenta {Tool}", Name);
+            result = "Não consegui consultar o sistema agora. Tente de novo em instantes.";
+        }
+
+        capture.Add(Name, AssistantTools.ResultText(result));
+        if (FunctionInvokingChatClient.CurrentContext is { } context)
+            context.Terminate = true;
+        return result;
+    }
+}

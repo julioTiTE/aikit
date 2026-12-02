@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AiKit.Core\AiKit.Core.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Rag\AiKit.Rag.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Documentos indexados automaticamente no RAG na primeira execução -->
+    <None Update="docs\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

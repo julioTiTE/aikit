@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AiKit Playground</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%233ae6ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/aikit.css">
+<script>
+  // Animações: por padrão segue o Windows ("Efeitos de animação"). Dá para forçar com o botão
+  // do topo ou com ?motion=on / ?motion=off (fica salvo neste navegador).
+  (function () {
+    var root = document.documentElement;
+    var q = new URLSearchParams(location.search).get("motion");
+    try { if (q === "on" || q === "off") localStorage.setItem("aikit-motion", q); } catch (e) {}
+    var pref = null;
+    try { pref = localStorage.getItem("aikit-motion"); } catch (e) {}
+    var system = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var reduce = pref === "on" ? false : pref === "off" ? true : system;
+    if (reduce) root.classList.add("reduce-motion");
+    if (system) root.classList.add("system-reduce");
+  })();
+</script>
+</head>
+<body>
+
+<!-- Mesma página do protótipo, ligada ao backend real (js/main.js → POST /api/playground/stream) -->
+<canvas id="core" class="core-canvas" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="topbar" id="topbar">
+  <a class="brand" href="#inicio"><span class="brand-mark" aria-hidden="true"></span>AiKit</a>
+  <nav class="topnav" aria-label="Seções">
+    <a href="#inicio">Motor</a>
+    <a href="#playground">Playground</a>
+  </nav>
+  <button type="button" class="motion-toggle" id="motionToggle" aria-pressed="true">Animações: ligadas</button>
+  <span class="pill"><span class="dot dot--live"></span>Conectado ao AiKit</span>
+</header>
+
+<main>
+  <!-- ═══════════════ HERO / SCROLLYTELLING ═══════════════ -->
+  <section class="hero" id="inicio" aria-label="Apresentação do AiKit">
+    <div class="hero-stage">
+      <div class="hero-copy">
+        <p class="eyebrow">AiKit · .NET 10 · Microsoft.Extensions.AI</p>
+        <h1 class="hero-title">IA plugável para os sistemas da saúde pública</h1>
+        <p class="hero-sub">Chat, agentes e RAG para qualquer sistema ASP.NET, com os dados pessoais mascarados antes de qualquer envio ao modelo.</p>
+        <a class="cta" href="#playground">Abrir o playground <span aria-hidden="true">↓</span></a>
+      </div>
+
+      <ol class="steps" id="steps" aria-label="Como o motor se monta">
+        <li class="step is-active" data-step="0">
+          <span class="step-n">01 / 03</span>
+          <h2>Provedores plugáveis</h2>
+          <p>Ollama local, OpenAI, Azure OpenAI ou Gemini. Trocar de fornecedor é uma linha no appsettings.</p>
+          <code>IChatClient</code>
+        </li>
+        <li class="step" data-step="1">
+          <span class="step-n">02 / 03</span>
+          <h2>LGPD antes do envio</h2>
+          <p>CPF, CNS, e-mail, telefone e CEP viram marcadores. O modelo nunca recebe o dado real.</p>
+          <code>529.982.247-25 → [CPF_1]</code>
+        </li>
+        <li class="step" data-step="2">
+          <span class="step-n">03 / 03</span>
+          <h2>Respostas com fonte</h2>
+          <p>Busca semântica no pgvector e citação de cada trecho usado na resposta.</p>
+          <code>[1] aikit-guia.md</code>
+        </li>
+      </ol>
+
+      <div class="pipeline" id="pipeline" aria-label="Caminho de uma chamada no AiKit">
+        <span class="pipe-node">Seu código</span>
+        <span class="pipe-node">Tools</span>
+        <span class="pipe-node">OpenTelemetry</span>
+        <span class="pipe-node">Auditoria</span>
+        <span class="pipe-node pipe-node--lgpd">LGPD</span>
+        <span class="pipe-node">Provedor</span>
+      </div>
+
+      <div class="scroll-hint" aria-hidden="true"><span>Role para montar o motor</span><i></i></div>
+    </div>
+  </section>
+
+  <!-- ═══════════════ PLAYGROUND ═══════════════ -->
+  <section class="app" id="playground" aria-label="Playground">
+    <p class="dive-caption" id="diveCaption" aria-hidden="true">Entrando no núcleo<small>LGPD · auditoria · provedor</small></p>
+    <div class="app-grid">
+
+      <!-- Blazor: <ChatPanel /> -->
+      <div class="chat card">
+        <div class="chat-head glass">
+          <div class="tabs" role="tablist" aria-label="Modo do assistente" id="tabs">
+            <button type="button" role="tab" id="tab-chat" aria-selected="true" data-mode="chat">Chat</button>
+            <button type="button" role="tab" id="tab-agent" aria-selected="false" data-mode="agent" tabindex="-1">Agente</button>
+            <button type="button" role="tab" id="tab-rag" aria-selected="false" data-mode="rag" tabindex="-1">RAG</button>
+            <span class="tab-ink" aria-hidden="true"></span>
+          </div>
+          <div class="model-chip"><span class="dot dot--live"></span><span id="modelName">modelo do appsettings</span><span class="muted">· AiKit</span></div>
+        </div>
+
+        <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversa"></div>
+
+        <form class="composer glass" id="composer">
+          <div class="suggestions" id="suggestions" aria-label="Sugestões"></div>
+          <div class="composer-box">
+            <label for="prompt" class="sr-only">Mensagem para o assistente</label>
+            <textarea id="prompt" rows="1" placeholder="Pergunte algo ao AiKit…"></textarea>
+            <button type="submit" class="send" id="send" aria-label="Enviar mensagem">
+              <span class="send-icon">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </button>
+          </div>
+          <p class="composer-hint">Ctrl + Enter envia · dados pessoais são mascarados antes do envio</p>
+        </form>
+      </div>
+
+      <aside class="side" aria-label="Detalhes da resposta">
+        <!-- Blazor: <LgpdSeal /> -->
+        <section class="card glass tilt seal" id="seal">
+          <div class="seal-head">
+            <svg class="lock" id="lock" viewBox="0 0 48 48" aria-hidden="true">
+              <g class="shackle"><path d="M15.5 22v-6.5a8.5 8.5 0 0 1 17 0V22" fill="none" stroke-width="3.2" stroke-linecap="round"/></g>
+              <rect class="lock-body" x="9.5" y="21" width="29" height="21" rx="6"/>
+              <path class="lock-key" d="M24 29.5v5" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <h3>Proteção LGPD</h3>
+              <p class="seal-status" id="sealStatus">Aguardando a primeira mensagem</p>
+            </div>
+          </div>
+          <div class="pii-chips" id="piiChips"></div>
+          <div class="model-view">
+            <p class="label">O que o modelo recebeu</p>
+            <p class="mono" id="modelView">—</p>
+          </div>
+        </section>
+
+        <!-- Blazor: <RagSources /> -->
+        <section class="card glass sources">
+          <div class="card-head"><h3>Fontes citadas</h3><span class="muted small" id="srcCount">nenhuma nesta resposta</span></div>
+          <ol class="source-list" id="sourceList"></ol>
+        </section>
+
+        <!-- Blazor: <AuditPanel /> -->
+        <section class="card glass tilt audit" id="audit">
+          <div class="card-head"><h3>Auditoria</h3><span class="muted mono small" id="auditHash">—</span></div>
+          <dl class="audit-grid">
+            <div><dt>1º token</dt><dd id="aTtft">—</dd></div>
+            <div><dt>Total</dt><dd id="aTotal">—</dd></div>
+            <div><dt>Tokens entrada</dt><dd id="aIn">—</dd></div>
+            <div><dt>Tokens saída</dt><dd id="aOut">—</dd></div>
+          </dl>
+        </section>
+      </aside>
+
+    </div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
