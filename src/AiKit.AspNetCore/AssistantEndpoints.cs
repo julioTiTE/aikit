@@ -40,6 +40,7 @@ public static class AssistantEndpoints
         services.TryAddScoped<IAssistantAccess, DefaultAssistantAccess>();
         services.TryAddSingleton<AssistantState>();
         services.TryAddSingleton<AssistantGate>();
+        services.TryAddSingleton<AiKit.Extract.IExtractGate>(sp => sp.GetRequiredService<AssistantGate>());   // extração usa a mesma fila
         services.TryAddScoped<AssistantEngine>();
         services.TryAddScoped<FormReviewer>();   // revisor de formulário (só é criado quando usado; precisa do AddAiKit)
         services.TryAddScoped<FactChecker>();    // revisor "a IA extrai, o código decide"

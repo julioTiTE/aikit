@@ -17,6 +17,7 @@ builder.Services.AddAiKitRag(builder.Configuration);
 builder.Services.AddAiKitAssistantTools(SampleTools.All.OfType<AIFunction>(), "unidade", "unidades", "gestacional", "hora");
 builder.Services.AddAiKitMcp(builder.Configuration);
 builder.Services.AddAiKitStudio(builder.Configuration);   // painel em /aikit/studio
+builder.Services.AddAiKitReview(builder.Configuration);   // revisão em segundo plano (folhas em AiKit:Review:Sheets)
 
 var app = builder.Build();
 
@@ -39,6 +40,7 @@ app.Use(async (ctx, next) =>
 // ─────────────────────── MCP: as ferramentas para Claude, Copilot, Cursor ───────────────────────
 app.MapAiKitMcp();
 app.MapAiKitStudio();
+app.MapAiKitReview();   // /aikit/revisor: review.js, config e POST /{folha} (exemplo em wwwroot/revisor.html)
 
 app.UseDefaultFiles();
 app.UseStaticFiles();

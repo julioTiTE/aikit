@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.Extract</PackageId>
+    <Description>Extração estruturada genérica: "a IA extrai, o código decide". A IA lê um texto livre e preenche fatos com opções fechadas (opção, sim/não, número, data, trecho), cada um validado e ancorado no texto; a comparação com os campos do formulário é código C# determinístico.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.Core\AiKit.Core.csproj" />
+  </ItemGroup>
+
+</Project>

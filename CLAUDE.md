@@ -7,8 +7,10 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 ## Estrutura
 - `src/AiKit.Core`: provedores (Ollama, OpenAI-compatível), LGPD (mascaramento), auditoria, OpenTelemetry.
 - `src/AiKit.Rag`: busca híbrida (BM25 + vetor, RRF), sincronização incremental, stores (arquivo, pgvector).
+- `src/AiKit.Extract`: extração estruturada genérica ("a IA extrai, o código decide"): `ExtractSchema` (folha JSON),
+  `Extractor` (IA + validação/ancoragem) e `Decider` (comparação em C#).
 - `src/AiKit.AspNetCore`: widget do assistente, cache semântico, ferramentas (`IAssistantToolset`),
-  `FormReviewer` (IA juíza) e `FactChecker` ("a IA extrai, o código decide").
+  `FormReviewer` (IA juíza), `FactChecker` (sobre o AiKit.Extract) e revisão em segundo plano (`MapAiKitReview`, `aikit-review.js`).
 - `src/AiKit.Mcp`: servidor MCP genérico (SDK oficial C#); expõe as mesmas ferramentas do `IAssistantToolset`.
 - `src/AiKit.Studio`: painel de administração embutido (`/aikit/studio`): status, assistente e feedback, ferramentas, revisor, evals. Tela em `Assets/` (HTML/CSS/JS puro, recurso embutido).
 - `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`) e do revisor (`--revisor`); exemplos públicos em `exemplos/`.

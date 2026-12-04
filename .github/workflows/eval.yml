@@ -16,6 +16,7 @@ on:
     - cron: "17 6 * * 1"   # segunda, 03:17 em São Paulo
   pull_request:
     paths:
+      - "src/AiKit.Extract/**"
       - "src/AiKit.AspNetCore/FactChecker.cs"
       - "src/AiKit.AspNetCore/FormReviewer.cs"
       - "tools/AiKit.Eval/**"

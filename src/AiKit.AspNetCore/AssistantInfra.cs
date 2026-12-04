@@ -28,7 +28,8 @@ public sealed class AssistantState
 /// - por usuário: N perguntas por minuto (janela deslizante);
 /// - no servidor: no máximo M respostas sendo geradas ao mesmo tempo; as outras esperam na fila.
 /// </summary>
-public sealed class AssistantGate(IOptions<AssistantOptions> options)
+/// <remarks>Também é a fila da extração (AiKit.Extract): revisor e assistente dividem as mesmas vagas do servidor de IA.</remarks>
+public sealed class AssistantGate(IOptions<AssistantOptions> options) : AiKit.Extract.IExtractGate
 {
     private readonly SemaphoreSlim _slots = new(Math.Max(1, options.Value.MaxConcurrent));
     private readonly ConcurrentDictionary<string, Queue<DateTime>> _recent = new();

@@ -11,6 +11,8 @@
   <ItemGroup>
     <!-- Documentos indexados automaticamente no RAG na primeira execução -->
     <None Update="docs\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Folhas de extração do revisor (AiKit:Review:Sheets) -->
+    <None Update="ia\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
