@@ -1,26 +1,16 @@
-// studio-3d.js — a experiência imersiva do AiKit Studio (scrollytelling 3D).
+// studio-3d.js — fundo 3D do AiKit Studio (Three.js/WebGL). Só desenha: a rolagem, a câmera em órbita
+// e o estado do reator vêm prontos do studio-fx.js, que também decide se o 3D roda ou se entra o modo leve
+// (studio-2d.js). Só é usado quando o navegador tem placa de vídeo com aceleração.
 //
-//   Three.js        → reator central (núcleo de partículas + anéis giroscópicos), sinapses e estrelas
-//   GSAP + ScrollTrigger → painéis entram em órbita, profundidade de campo, abertura da página
-//   Lenis           → rolagem suave e "cinematográfica" (e a velocidade que estica as estrelas)
-//
-// A câmera orbita o reator conforme a rolagem: cada estação (Visão geral, Ferramentas, Revisor, Evals)
-// fica em um ângulo ao redor do núcleo. O reator reage ao estado do Studio:
-//   ocioso → respira devagar · processando (studio:state busy) → acelera, brilha e muda de cor
-//   servidor fora do ar (studio:alarm) → pulsa em alerta
-// Nada aqui é necessário para o Studio funcionar: se este arquivo não carregar, a página só rola normal.
+//   reator central (núcleo de partículas + anéis giroscópicos), sinapses ao fundo e estrelas que esticam
+//   com a velocidade da rolagem. Ocioso → respira devagar · processando → acelera e fica violeta · alerta → pulsa.
 
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
-import { gsap } from "https://cdn.jsdelivr.net/npm/gsap@3.15.1/+esm";
-import { ScrollTrigger } from "https://cdn.jsdelivr.net/npm/gsap@3.15.1/ScrollTrigger/+esm";
-import Lenis from "https://cdn.jsdelivr.net/npm/lenis@1.3.30/+esm";
+// Biblioteca embutida no pacote (nada vem de CDN). Versões e licenças: src/AiKit.Studio/THIRD-PARTY-NOTICES.md
+import * as THREE from "./lib-three.js";        // three 0.160.0 (MIT)
 
 const COLORS = {
   cyan: new THREE.Color("#3ae6ff"),
   mint: new THREE.Color("#7df5d4"),
-  violet: new THREE.Color("#a98bff"),
-  alarm: new THREE.Color("#ff7a85"),
-  amber: new THREE.Color("#ffc46b"),
 };
 
 const CORE_VERT = /* glsl */ `
@@ -76,23 +66,8 @@ const STAR_FRAG = /* glsl */ `
   varying float vEnd;
   void main() { gl_FragColor = vec4(0.72, 0.92, 1.0, uAlpha * (1.0 - vEnd * 0.85)); }`;
 
-const smooth = (t) => t * t * (3 - 2 * t);
-const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
-
-export function start() {
-  gsap.registerPlugin(ScrollTrigger);
-  const root = document.documentElement;
-  root.classList.add("fx");
-
-  // ─────────────── rolagem suave ───────────────
-  const lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.9, smoothWheel: true });
-  lenis.on("scroll", ScrollTrigger.update);
-  gsap.ticker.add((t) => lenis.raf(t * 1000));
-  gsap.ticker.lagSmoothing(0);
-
-  // ─────────────── cena ───────────────
-  const canvas = document.getElementById("scene");
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+export function createScene(canvas) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });   // lança erro se não houver WebGL
   const px = Math.min(devicePixelRatio || 1, 1.75);
   renderer.setPixelRatio(px);
   renderer.setClearColor(0x04080c, 1);
@@ -191,153 +166,30 @@ export function start() {
   });
   scene.add(new THREE.LineSegments(starGeo, starMat));
 
-  // ─────────────── trajetória da câmera (órbita ligada à rolagem) ───────────────
-  const ids = ["overview", "tools", "review", "evals"];
-  let anchors = [];
-  function measure() {
-    const vh = innerHeight, top = (el) => el.getBoundingClientRect().top + scrollY;
-    anchors = [{ y: 0, th: -0.55, r: 6.3, el: 0.12, k: 0 }];
-    ids.forEach((id, i) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const a = { th: (i * Math.PI) / 2, r: 9.6, el: [0.32, -0.12, 0.38, 0.05][i], k: 1 };
-      const y0 = top(el) - vh * 0.35, y1 = top(el) + el.offsetHeight - vh * 0.9;
-      anchors.push({ ...a, y: y0 });
-      if (y1 > y0 + 40) anchors.push({ ...a, y: y1 });   // segura a câmera enquanto a pessoa lê a estação
-    });
-  }
-  function target(y) {
-    if (y <= anchors[0].y) return anchors[0];
-    for (let i = 0; i < anchors.length - 1; i++) {
-      const a = anchors[i], b = anchors[i + 1];
-      if (y <= b.y) {
-        const t = smooth(Math.min(1, Math.max(0, (y - a.y) / Math.max(1, b.y - a.y))));
-        return { th: a.th + (b.th - a.th) * t, r: a.r + (b.r - a.r) * t, el: a.el + (b.el - a.el) * t, k: a.k + (b.k - a.k) * t };
-      }
-    }
-    return anchors[anchors.length - 1];
-  }
 
-  // ─────────────── estado (vindo do studio.js) ───────────────
-  let energyTarget = 0, alarmOn = false, kick = 0;
-  document.addEventListener("studio:state", (e) => { energyTarget = e.detail.state === "busy" ? 1 : 0; });
-  document.addEventListener("studio:alarm", (e) => { alarmOn = !!e.detail.on; });
-  document.addEventListener("studio:station", () => { kick = 1; });
+  // ─────────────── desenho de um quadro ───────────────
+  const colA = new THREE.Color(), colB = new THREE.Color();
+  let frames = 0;
+  const pixel = new Uint8Array(4);
 
-  // ─────────────── mouse: paralaxe, mira e lanterna ───────────────
-  const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
-  const fine = matchMedia("(pointer: fine)").matches;
-  const ch = document.getElementById("crosshair"), chLabel = ch?.querySelector(".ch-label");
-  let cam = { th: -0.55, r: 6.3, el: 0.12, k: 0 };
-  addEventListener("pointermove", (e) => {
-    mouse.x = (e.clientX / innerWidth) * 2 - 1;
-    mouse.y = (e.clientY / innerHeight) * 2 - 1;
-    if (ch && fine) {
-      ch.style.setProperty("--cx", e.clientX + "px");
-      ch.style.setProperty("--cy", e.clientY + "px");
-      ch.classList.add("on");
-      chLabel.textContent = `X ${String(Math.round(e.clientX)).padStart(4, "0")} · Y ${String(Math.round(e.clientY)).padStart(4, "0")} · θ ${String(Math.round(((cam.th * 180) / Math.PI + 360) % 360)).padStart(3, "0")}°`;
-    }
-  }, { passive: true });
-  document.addEventListener("pointerleave", () => ch?.classList.remove("on"));
-
-  // Painéis de vidro: inclinam com o mouse e a borda acende onde o cursor está
-  if (fine) {
-    document.querySelectorAll(".glass").forEach((card) => {
-      card.addEventListener("pointermove", (e) => {
-        if (card.matches(":focus-within")) return;   // não inclina enquanto a pessoa digita
-        const r = card.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-        card.style.setProperty("--mx", (x * 100).toFixed(1) + "%");
-        card.style.setProperty("--my", (y * 100).toFixed(1) + "%");
-        card.style.setProperty("--rx", ((0.5 - y) * 4).toFixed(2) + "deg");
-        card.style.setProperty("--ry", ((x - 0.5) * 5).toFixed(2) + "deg");
-      });
-      card.addEventListener("pointerleave", () => { card.style.setProperty("--rx", "0deg"); card.style.setProperty("--ry", "0deg"); });
-    });
-  }
-
-  // ─────────────── painéis entram em órbita (GSAP + ScrollTrigger) ───────────────
-  gsap.to(".intro-copy", { y: -140, opacity: 0, ease: "none", scrollTrigger: { trigger: ".intro", start: "top top", end: "bottom 25%", scrub: true } });
-  gsap.to(".scroll-hint", { opacity: 0, ease: "none", scrollTrigger: { trigger: ".intro", start: "top top", end: "30% top", scrub: true } });
-
-  document.querySelectorAll(".station").forEach((station, i) => {
-    const inner = station.querySelector(".station-inner");
-    const side = i % 2 === 0 ? 1 : -1;   // estações alternam o lado de onde chegam, como numa órbita
-    gsap.fromTo(inner,
-      { rotateY: 18 * side, z: -260, opacity: 0, transformPerspective: 1600 },
-      { rotateY: 0, z: 0, opacity: 1, ease: "none", scrollTrigger: { trigger: station, start: "top 92%", end: "top 35%", scrub: 0.6 } });
-    gsap.to(inner, {
-      rotateY: -14 * side, z: -200, opacity: 0.12, ease: "none", immediateRender: false,
-      scrollTrigger: { trigger: station, start: "bottom 55%", end: "bottom -5%", scrub: 0.6 },
-    });
-    // profundidade de campo: a estação ativa fica nítida, as outras desfocam
-    ScrollTrigger.create({
-      trigger: station, start: "top 55%", end: "bottom 45%", toggleClass: { targets: station, className: "is-active" },
-      onEnter: () => station.classList.add("scanned"), onEnterBack: () => station.classList.add("scanned"),
-    });
-    gsap.from(station.querySelectorAll(".card"), {
-      y: 46, opacity: 0, duration: 0.9, stagger: 0.08, ease: "power3.out",
-      scrollTrigger: { trigger: station, start: "top 70%", once: true },
-    });
-  });
-
-  // ─────────────── tamanho e medições ───────────────
-  function resize() {
-    renderer.setSize(innerWidth, innerHeight, false);
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-    measure();
-  }
-  addEventListener("resize", resize);
-  new ResizeObserver(() => { measure(); ScrollTrigger.refresh(); }).observe(document.querySelector("main"));
-  resize();
-
-  // ─────────────── laço de renderização ───────────────
-  const clock = new THREE.Clock();
-  let vel = 0, energy = 0, t = 0;
-  const colA = COLORS.cyan.clone(), colB = COLORS.mint.clone(), tmpA = new THREE.Color(), tmpB = new THREE.Color();
-
-  function frame() {
-    const dt = Math.min(clock.getDelta(), 0.05);
-    t += dt * (1 + energy * 1.5);
-
-    // rolagem → câmera em órbita (suavizada)
-    const tg = target(scrollY);
-    cam.th = damp(cam.th, tg.th, 3.2, dt);
-    cam.r = damp(cam.r, tg.r, 3.2, dt);
-    cam.el = damp(cam.el, tg.el, 3.2, dt);
-    cam.k = damp(cam.k, tg.k, 3.2, dt);
-    mouse.sx = damp(mouse.sx, mouse.x, 2.5, dt);
-    mouse.sy = damp(mouse.sy, mouse.y, 2.5, dt);
-    const th = cam.th + mouse.sx * 0.08, el = cam.el - mouse.sy * 0.06;
+  function render(s) {
+    const dt = s.dt, t = s.t, energy = s.energy, cam = s.cam;
+    const th = cam.th + s.mouse.sx * 0.08, el = cam.el - s.mouse.sy * 0.06;
     camera.position.set(Math.sin(th) * Math.cos(el) * cam.r, Math.sin(el) * cam.r, Math.cos(th) * Math.cos(el) * cam.r);
     camera.lookAt(0, 0, 0);
+    camera.setViewOffset(W, H, -s.shift, s.lift, W, H);
 
-    // abertura de palco: nas estações o reator vai para a direita e dá espaço aos painéis
-    const shift = innerWidth > 900 ? cam.k * 0.24 * innerWidth : 0;
-    camera.setViewOffset(innerWidth, innerHeight, -shift, cam.k * innerHeight * 0.04, innerWidth, innerHeight);
-
-    // velocidade da rolagem → giro dos anéis, redemoinho do núcleo e estrelas esticadas
-    vel = damp(vel, Math.abs(lenis.velocity || 0), 6, dt);
-    energy = damp(energy, Math.max(energyTarget, kick * 0.45), energyTarget ? 3 : 1.6, dt);
-    kick = damp(kick, 0, 1.4, dt);
-
-    // cores: ciano em repouso, violeta processando, coral em alerta (pulsando)
-    const alarmPulse = alarmOn ? 0.5 + 0.5 * Math.sin(t * 3) : 0;
-    tmpA.copy(COLORS.cyan).lerp(COLORS.alarm, alarmPulse * 0.8);
-    tmpB.copy(COLORS.mint).lerp(COLORS.violet, energyTarget ? energy : 0).lerp(COLORS.amber, alarmPulse * 0.6);
-    colA.lerp(tmpA, 1 - Math.exp(-4 * dt));
-    colB.lerp(tmpB, 1 - Math.exp(-4 * dt));
+    colA.setRGB(s.colA[0], s.colA[1], s.colA[2], THREE.SRGBColorSpace);
+    colB.setRGB(s.colB[0], s.colB[1], s.colB[2], THREE.SRGBColorSpace);
     coreMat.uniforms.uColorA.value.copy(colA);
     coreMat.uniforms.uColorB.value.copy(colB);
     coreMat.uniforms.uTime.value = t;
     coreMat.uniforms.uEnergy.value = energy;
-    coreMat.uniforms.uVel.value = Math.min(vel * 0.05, 3);
+    coreMat.uniforms.uVel.value = Math.min(s.vel * 0.05, 3);
     glow.material.color.copy(colA);
     glow.scale.setScalar(4.2 + energy * 1.6 + Math.sin(t * 1.3) * 0.15);
 
-    const spin = 1 + energy * 2.5 + Math.min(vel * 0.04, 4);
+    const spin = 1 + energy * 2.5 + Math.min(s.vel * 0.04, 4);
     rings.forEach((rg, i) => {
       rg.mesh.rotateOnAxis(rg.axis, rg.speed * spin * dt);
       rg.mat.color.copy(i % 2 ? colB : colA);
@@ -351,12 +203,12 @@ export function start() {
     const sp = synPts.attributes.position.array;
     let n = 0;
     for (let i = 0; i < S; i++) {
-      const s = syn[i];
-      s.p.addScaledVector(s.v, dt);
-      if (Math.abs(s.p.x) > 46) s.v.x *= -1;
-      if (Math.abs(s.p.y) > 26) s.v.y *= -1;
-      if (s.p.z > -22 || s.p.z < -72) s.v.z *= -1;
-      sp[i * 3] = s.p.x; sp[i * 3 + 1] = s.p.y; sp[i * 3 + 2] = s.p.z;
+      const p = syn[i];
+      p.p.addScaledVector(p.v, dt);
+      if (Math.abs(p.p.x) > 46) p.v.x *= -1;
+      if (Math.abs(p.p.y) > 26) p.v.y *= -1;
+      if (p.p.z > -22 || p.p.z < -72) p.v.z *= -1;
+      sp[i * 3] = p.p.x; sp[i * 3 + 1] = p.p.y; sp[i * 3 + 2] = p.p.z;
     }
     for (let i = 0; i < S && n < SMAX; i++)
       for (let j = i + 1; j < S && n < SMAX; j++) {
@@ -373,16 +225,36 @@ export function start() {
     synPts.attributes.position.needsUpdate = true;
     synGroup.rotation.y = cam.th * 0.25;   // o fundo gira mais devagar: sensação de profundidade
 
-    starMat.uniforms.uStretch.value = 0.004 + Math.min(vel * 0.0035, 0.32);
+    starMat.uniforms.uStretch.value = 0.004 + Math.min(s.vel * 0.0035, 0.32);
 
     renderer.render(scene, camera);
+
+    // Autoteste: alguns navegadores entregam um WebGL que "funciona" mas não desenha nada.
+    // No 12º quadro, o centro do reator tem de estar aceso; se estiver escuro, o studio-fx troca para o modo leve.
+    if (++frames === 12 && s.cam.k < 0.2) {
+      const gl = renderer.getContext();
+      const x = Math.round((W / 2 + s.shift) * px), y = Math.round((H / 2 - s.lift) * px);
+      gl.readPixels(x, Math.max(0, gl.drawingBufferHeight - y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      if (gl.isContextLost() || pixel[0] + pixel[1] + pixel[2] < 60) api.failed = true;
+    }
   }
 
-  renderer.setAnimationLoop(frame);
-  document.addEventListener("visibilitychange", () => renderer.setAnimationLoop(document.hidden ? null : frame));
-  requestAnimationFrame(() => canvas.classList.add("ready"));
-
-  return {
-    scrollTo(el) { lenis.scrollTo(el, { offset: -64, duration: 1.8, easing: (x) => 1 - Math.pow(1 - x, 4) }); },
+  let W = 1, H = 1;
+  const api = {
+    kind: "3d",
+    failed: false,
+    render,
+    resize(w, h) {
+      W = w; H = h;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    },
+    dispose() {
+      scene.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
   };
+  return api;
 }

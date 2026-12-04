@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="assets/studio.css">
 </head>
 <body>
-<!-- Camada 3D (studio-3d.js): reator, anéis, sinapses e estrelas. Sem internet ou com animações reduzidas,
-     a página funciona igual, só sem o 3D. -->
+<!-- Fundo animado (studio-fx.js): 3D com placa de vídeo (studio-3d.js) ou modo leve em Canvas 2D (studio-2d.js).
+     Com animações desligadas, a página funciona igual, só sem o fundo. -->
 <canvas id="scene" class="scene" aria-hidden="true"></canvas>
 <div class="vignette" aria-hidden="true"></div>
 <div class="crosshair" id="crosshair" aria-hidden="true"><i class="ch-x"></i><i class="ch-y"></i><span class="ch-label"></span></div>
@@ -23,6 +23,7 @@
     <a href="#review"   data-station="review">Revisor</a>
     <a href="#evals"    data-station="evals">Evals</a>
   </nav>
+  <button type="button" class="motion" id="motion" aria-pressed="false">3D</button>
   <span class="status-led" id="led" title="Estado do reator"><span class="dot"></span><span id="ledText">ocioso</span></span>
   <span class="ver" id="version"></span>
 </header>
