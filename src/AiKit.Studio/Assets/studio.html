@@ -9,122 +9,144 @@
 <link rel="stylesheet" href="assets/studio.css">
 </head>
 <body>
-<!-- Fundo: o núcleo 3D do AiKit (Three.js). Sem internet ou com animações reduzidas, fica um gradiente. -->
-<canvas id="core" class="core" aria-hidden="true"></canvas>
+<!-- Camada 3D (studio-3d.js): reator, anéis, sinapses e estrelas. Sem internet ou com animações reduzidas,
+     a página funciona igual, só sem o 3D. -->
+<canvas id="scene" class="scene" aria-hidden="true"></canvas>
 <div class="vignette" aria-hidden="true"></div>
+<div class="crosshair" id="crosshair" aria-hidden="true"><i class="ch-x"></i><i class="ch-y"></i><span class="ch-label"></span></div>
 
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span><span>AiKit <b>Studio</b></span><span class="sys" id="sysName"></span></div>
-  <nav class="tabs" role="tablist" aria-label="Seções do Studio">
-    <button role="tab" aria-selected="true"  aria-controls="p-overview" id="t-overview">Visão geral</button>
-    <button role="tab" aria-selected="false" aria-controls="p-tools"    id="t-tools"    tabindex="-1">Ferramentas</button>
-    <button role="tab" aria-selected="false" aria-controls="p-review"   id="t-review"   tabindex="-1">Revisor</button>
-    <button role="tab" aria-selected="false" aria-controls="p-evals"    id="t-evals"    tabindex="-1">Evals</button>
+  <a class="brand" href="#inicio"><span class="mark" aria-hidden="true"></span><span>AiKit <b>Studio</b></span><span class="sys" id="sysName"></span></a>
+  <nav class="tabs" aria-label="Seções do Studio">
+    <a href="#overview" data-station="overview">Visão geral</a>
+    <a href="#tools"    data-station="tools">Ferramentas</a>
+    <a href="#review"   data-station="review">Revisor</a>
+    <a href="#evals"    data-station="evals">Evals</a>
   </nav>
+  <span class="status-led" id="led" title="Estado do reator"><span class="dot"></span><span id="ledText">ocioso</span></span>
   <span class="ver" id="version"></span>
 </header>
 
 <main>
-  <!-- ═══════════ VISÃO GERAL ═══════════ -->
-  <section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview">
-    <div class="hero">
-      <div>
-        <p class="eyebrow">Central de IA</p>
-        <h1 id="heroTitle">Como está a IA deste sistema</h1>
+  <!-- ═══════════ ABERTURA ═══════════ -->
+  <section class="intro" id="inicio" aria-label="Abertura">
+    <div class="intro-copy">
+      <p class="eyebrow">Central de IA</p>
+      <h1 class="intro-title">O reator da IA do <span id="introSys">sistema</span></h1>
+      <p class="muted">Telemetria do servidor de IA, ferramentas, revisor e qualidade, tudo em órbita do mesmo núcleo.</p>
+      <div class="intro-readout" aria-live="polite">
+        <span><small>servidor</small><b id="rdServer">—</b></span>
+        <span><small>latência</small><b id="rdMs">—</b></span>
+        <span><small>ferramentas</small><b id="rdTools">—</b></span>
+        <span><small>última nota</small><b id="rdScore">—</b></span>
       </div>
-      <button type="button" class="btn ghost" id="refresh">Atualizar</button>
     </div>
+    <a class="scroll-hint" href="#overview"><span>Role para entrar em órbita</span><i aria-hidden="true"></i></a>
+  </section>
 
-    <div class="grid">
-      <article class="card wide" aria-live="polite">
-        <h2>Servidor de IA</h2>
-        <div class="big" id="hStatus"><span class="dot"></span><span>Verificando…</span></div>
-        <p class="muted" id="hDetail"></p>
-        <div class="chips" id="hModels"></div>
-      </article>
+  <!-- ═══════════ VISÃO GERAL ═══════════ -->
+  <section class="station" id="overview" data-station="overview" aria-labelledby="h-overview">
+    <div class="station-inner">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">01 · Telemetria</p>
+          <h2 class="h1" id="h-overview">Como está a IA do <span id="heroSys">sistema</span></h2>
+        </div>
+        <button type="button" class="btn ghost" id="refresh">Atualizar</button>
+      </div>
 
-      <article class="card">
-        <h2>Modelos</h2>
-        <dl class="kv" id="models"></dl>
-      </article>
-
-      <article class="card">
-        <h2>Módulos ligados</h2>
-        <div class="chips" id="modules"></div>
-        <p class="muted small">Cada aba mostra o que este sistema registrou.</p>
-      </article>
-
-      <article class="card wide" id="assistantCard">
-        <h2>Assistente</h2>
-        <div id="assistant"><p class="muted">Carregando…</p></div>
-      </article>
+      <div class="grid">
+        <article class="card glass wide" aria-live="polite">
+          <h3>Servidor de IA</h3>
+          <div class="big" id="hStatus"><span class="dot"></span><span>Verificando…</span></div>
+          <p class="muted" id="hDetail"></p>
+          <div class="chips" id="hModels"></div>
+        </article>
+        <article class="card glass">
+          <h3>Modelos</h3>
+          <dl class="kv" id="models"></dl>
+        </article>
+        <article class="card glass">
+          <h3>Módulos ligados</h3>
+          <div class="chips" id="modules"></div>
+          <p class="muted small">Cada estação mostra o que este sistema registrou.</p>
+        </article>
+        <article class="card glass wide" id="assistantCard">
+          <h3>Assistente</h3>
+          <div id="assistant"><p class="muted">Carregando…</p></div>
+        </article>
+      </div>
     </div>
   </section>
 
   <!-- ═══════════ FERRAMENTAS ═══════════ -->
-  <section class="panel" id="p-tools" role="tabpanel" aria-labelledby="t-tools" hidden>
-    <div class="hero">
-      <div>
-        <p class="eyebrow">Ferramentas</p>
-        <h1>As funções que a IA pode chamar</h1>
-        <p class="muted">As mesmas servem ao assistente, aos agentes e ao MCP (Claude, Copilot, Cursor). Rodar aqui chama o código de verdade.</p>
+  <section class="station" id="tools" data-station="tools" aria-labelledby="h-tools">
+    <div class="station-inner">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">02 · Ferramentas</p>
+          <h2 class="h1" id="h-tools">As funções que a IA pode chamar</h2>
+          <p class="muted">As mesmas servem ao assistente, aos agentes e ao MCP (Claude, Copilot, Cursor). Rodar aqui chama o código de verdade.</p>
+        </div>
       </div>
-    </div>
-    <div class="split">
-      <ul class="tool-list card" id="toolList" aria-label="Ferramentas registradas"></ul>
-      <div class="card" id="toolPanel">
-        <p class="muted">Escolha uma ferramenta.</p>
+      <div class="split">
+        <ul class="tool-list card glass" id="toolList" aria-label="Ferramentas registradas"></ul>
+        <div class="card glass" id="toolPanel"><p class="muted">Escolha uma ferramenta.</p></div>
       </div>
     </div>
   </section>
 
   <!-- ═══════════ REVISOR ═══════════ -->
-  <section class="panel" id="p-review" role="tabpanel" aria-labelledby="t-review" hidden>
-    <div class="hero">
-      <div>
-        <p class="eyebrow">Revisor de formulário</p>
-        <h1>A IA extrai, o código decide</h1>
-        <p class="muted">O modelo só lê o texto e preenche os fatos (opções fechadas). A comparação com os campos é código C#: previsível e testável.</p>
+  <section class="station" id="review" data-station="review" aria-labelledby="h-review">
+    <div class="station-inner">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">03 · Revisor de formulário</p>
+          <h2 class="h1" id="h-review">A IA extrai, o código decide</h2>
+          <p class="muted">O modelo só lê o texto e preenche os fatos (opções fechadas). A comparação com os campos é código C#: previsível e testável.</p>
+        </div>
+        <button type="button" class="btn ghost" id="loadExample">Carregar exemplo</button>
       </div>
-      <button type="button" class="btn ghost" id="loadExample">Carregar exemplo</button>
-    </div>
-    <div class="review">
-      <div class="card">
-        <h2><label for="rvText">Texto livre (ex.: descrição do ocorrido)</label></h2>
-        <textarea id="rvText" rows="4"></textarea>
-        <h2 class="gap">Campos preenchidos</h2>
-        <table class="fields" aria-label="Campos do formulário">
-          <thead><tr><th>Id</th><th>Rótulo</th><th>Valor</th></tr></thead>
-          <tbody id="rvFields"></tbody>
-        </table>
-        <button type="button" class="btn small ghost" id="rvAddField">+ Campo</button>
+      <div class="review">
+        <div class="card glass">
+          <h3><label for="rvText">Texto livre (ex.: descrição do ocorrido)</label></h3>
+          <textarea id="rvText" rows="4"></textarea>
+          <h3 class="gap">Campos preenchidos</h3>
+          <table class="fields" aria-label="Campos do formulário">
+            <thead><tr><th>Id</th><th>Rótulo</th><th>Valor</th></tr></thead>
+            <tbody id="rvFields"></tbody>
+          </table>
+          <button type="button" class="btn small ghost" id="rvAddField">+ Campo</button>
+        </div>
+        <div class="card glass">
+          <h3><label for="rvSheet">Fatos (JSON, o mesmo formato do arquivo de fatos do sistema)</label></h3>
+          <textarea id="rvSheet" rows="14" class="mono" spellcheck="false"></textarea>
+        </div>
       </div>
-      <div class="card">
-        <h2><label for="rvSheet">Fatos (JSON, o mesmo formato do arquivo de fatos do sistema)</label></h2>
-        <textarea id="rvSheet" rows="14" class="mono" spellcheck="false"></textarea>
+      <div class="actions"><button type="button" class="btn" id="rvRun">Revisar</button><span class="muted" id="rvStatus" aria-live="polite"></span></div>
+      <div class="grid two" id="rvResult" hidden>
+        <article class="card glass"><h3>O que a IA extraiu</h3><div class="chips" id="rvExtracted"></div></article>
+        <article class="card glass"><h3>O que o código apontou</h3><ul class="findings" id="rvFindings"></ul></article>
       </div>
-    </div>
-    <div class="actions"><button type="button" class="btn" id="rvRun">Revisar</button><span class="muted" id="rvStatus"></span></div>
-    <div class="grid two" id="rvResult" hidden>
-      <article class="card"><h2>O que a IA extraiu</h2><div class="chips" id="rvExtracted"></div></article>
-      <article class="card"><h2>O que o código apontou</h2><ul class="findings" id="rvFindings"></ul></article>
     </div>
   </section>
 
   <!-- ═══════════ EVALS ═══════════ -->
-  <section class="panel" id="p-evals" role="tabpanel" aria-labelledby="t-evals" hidden>
-    <div class="hero">
-      <div>
-        <p class="eyebrow">Avaliação</p>
-        <h1>A qualidade da IA, rodada a rodada</h1>
-        <p class="muted" id="evFolder"></p>
+  <section class="station" id="evals" data-station="evals" aria-labelledby="h-evals">
+    <div class="station-inner">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">04 · Avaliação</p>
+          <h2 class="h1" id="h-evals">A qualidade da IA, rodada a rodada</h2>
+          <p class="muted" id="evFolder"></p>
+        </div>
       </div>
+      <div id="evCharts" class="grid two"></div>
+      <article class="card glass">
+        <h3>Rodadas</h3>
+        <div class="table-wrap"><table class="runs"><thead><tr><th>Data</th><th>Tipo</th><th>Modelo</th><th>Nota</th><th>Precisão</th><th>Recall</th><th>Tempo médio</th></tr></thead><tbody id="evRows"></tbody></table></div>
+      </article>
     </div>
-    <div id="evCharts" class="grid two"></div>
-    <article class="card">
-      <h2>Rodadas</h2>
-      <div class="table-wrap"><table class="runs"><thead><tr><th>Data</th><th>Tipo</th><th>Modelo</th><th>Nota</th><th>Precisão</th><th>Recall</th><th>Tempo médio</th></tr></thead><tbody id="evRows"></tbody></table></div>
-    </article>
   </section>
 </main>
 

@@ -346,6 +346,11 @@ app.MapAiKitStudio();          // /aikit/studio
 - Rodar ferramentas pelo Studio é auditado (quem, qual, tempo), sem os argumentos.
 - Tudo é opcional: cada aba mostra o que o sistema registrou.
 - No exemplo: `http://localhost:5280/aikit/studio/`.
+- **Experiência 3D (scrollytelling):** a câmera orbita o reator central conforme a rolagem; cada aba é uma estação em
+  volta do núcleo, com painéis de vidro que inclinam com o mouse, mira de precisão, números que "decodificam" e
+  profundidade de campo. O reator respira ocioso, acelera e muda de cor quando uma ferramenta ou o revisor está
+  processando e pulsa em alerta se o servidor de IA cair. Three.js + GSAP/ScrollTrigger + Lenis, carregados de CDN
+  (`studio-3d.js`): sem internet ou com "animações reduzidas" no Windows, o Studio funciona igual, sem o 3D.
 
 ## 5. Roteiro: um piloto por sistema
 
