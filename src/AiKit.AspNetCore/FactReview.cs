@@ -45,6 +45,10 @@ public sealed class ReviewSheets(IOptions<AiKitReviewOptions> options, IHostEnvi
 
     public IEnumerable<string> Names => options.Value.Sheets.Keys;
 
+    /// <summary>Caminho completo do arquivo da folha (para o editor do Studio). null = não configurada.</summary>
+    public string? FullPath(string name) =>
+        options.Value.Sheets.TryGetValue(name, out var relative) ? Path.GetFullPath(relative, env.ContentRootPath) : null;
+
     /// <summary>A folha e uma "versão" (muda quando o arquivo muda, para não usar extração velha). null = não existe.</summary>
     public (ExtractSchema Schema, string Version)? Get(string name)
     {

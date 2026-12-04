@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text.Json;
 using AiKit.AspNetCore;
 using AiKit.Core;
+using AiKit.Extract;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -67,6 +68,8 @@ public static class StudioEndpoints
         group.MapPost("/api/tools/{name}", RunToolAsync);
         group.MapGet("/api/review/example", () => Asset("review-example.json"));
         group.MapPost("/api/review", ReviewAsync);
+        group.MapPost("/api/sheets/check", CheckSheet);
+        group.MapGet("/api/sheets", ListSheets);
         group.MapGet("/api/evals", (IOptions<StudioOptions> so, IHostEnvironment env) =>
         {
             var folder = so.Value.EvalResultsFolder;
@@ -231,23 +234,60 @@ public static class StudioEndpoints
     }
 
     // ============================== revisor ==============================
-    public sealed record ReviewPlayground(FactSheet Sheet, List<ReviewField> Fields, string Text);
+    /// <summary>Sheet: folha nova do AiKit.Extract ("fields"/"checks") ou formato antigo ("facts").</summary>
+    public sealed record ReviewPlayground(JsonElement Sheet, List<ReviewField> Fields, string Text);
+    public sealed record SheetBody(JsonElement Sheet);
 
-    /// <summary>"A IA extrai, o código decide" ao vivo: mostra o que foi extraído do texto e o que o código apontou.</summary>
+    /// <summary>"A IA extrai, o código decide" ao vivo: mostra o que foi extraído do texto, o que foi descartado e o que o código apontou.</summary>
     private static async Task<IResult> ReviewAsync(ReviewPlayground body, IServiceProvider sp, CancellationToken ct)
     {
         if (sp.GetService<IChatClient>() is null)
             return Results.Json(new { erro = "Este sistema não registrou um modelo (AddAiKit)." }, statusCode: StatusCodes.Status503ServiceUnavailable);
-        if (body.Sheet.Facts.Count == 0 || string.IsNullOrWhiteSpace(body.Text))
-            return Results.BadRequest(new { erro = "Informe os fatos e o texto." });
+        var (schema, problems) = ExtractSchema.Check(body.Sheet.GetRawText());
+        if (schema is null || problems.Count > 0)
+            return Results.BadRequest(new { erro = "A folha tem problemas: " + string.Join("; ", problems) });
+        if (string.IsNullOrWhiteSpace(body.Text))
+            return Results.BadRequest(new { erro = "Informe o texto." });
 
         // O FactChecker usa a fila do assistente; sem o assistente, o Studio cria uma fila só para ele
         var checker = sp.GetService<FactChecker>()
             ?? ActivatorUtilities.CreateInstance<FactChecker>(sp, new AssistantGate(Options.Create(new AssistantOptions())));
 
         var sw = Stopwatch.StartNew();
-        var outcome = await checker.CheckAsync(body.Sheet, body.Fields, body.Text, ct);
-        return Results.Ok(new { ms = sw.ElapsedMilliseconds, extracted = outcome.Extracted, findings = outcome.Findings });
+        var outcome = await checker.CheckAsync(schema, body.Fields ?? [], body.Text, ct);
+        return Results.Ok(new { ms = sw.ElapsedMilliseconds, extracted = outcome.Extracted, discarded = outcome.Discarded, findings = outcome.Findings });
+    }
+
+    /// <summary>Editor de folhas: confere a folha e mostra o prompt que a IA vai receber. Não chama a IA.</summary>
+    private static IResult CheckSheet(SheetBody body)
+    {
+        var (schema, problems) = ExtractSchema.Check(body.Sheet.GetRawText());
+        return Results.Ok(new
+        {
+            ok = schema is not null && problems.Count == 0,
+            problems,
+            facts = schema?.Fields.Count ?? 0,
+            checks = schema?.Checks.Count ?? 0,
+            kinds = schema?.Fields.GroupBy(f => f.Kind.ToString().ToLowerInvariant()).ToDictionary(g => g.Key, g => g.Count()),
+            evidence = schema?.Evidence ?? false,
+            prompt = schema is null ? null : Extractor.BuildInstructions(schema),
+        });
+    }
+
+    /// <summary>As folhas que o sistema usa na revisão em segundo plano (AiKit:Review:Sheets), para abrir no editor.</summary>
+    private static IResult ListSheets(IServiceProvider sp)
+    {
+        if (sp.GetService<ReviewSheets>() is not { } sheets) return Results.Ok(Array.Empty<object>());
+        var list = new List<object>();
+        foreach (var name in sheets.Names)
+        {
+            var path = sheets.FullPath(name);
+            string? text = null, erro = null;
+            try { text = path is not null && File.Exists(path) ? File.ReadAllText(path) : null; erro = text is null ? "arquivo não encontrado" : null; }
+            catch (IOException ex) { erro = ex.Message; }
+            list.Add(new { name, file = path is null ? null : Path.GetFileName(path), json = text, erro });
+        }
+        return Results.Ok(list);
     }
 
     // ============================== utilitários ==============================

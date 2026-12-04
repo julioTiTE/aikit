@@ -1,0 +1,41 @@
+{
+  // Eval de FERRAMENTAS (function calling) com as ferramentas de EXEMPLO do kit (dados fictícios).
+  // As ferramentas são dublês: o modelo vê nome, descrição e parâmetros, mas nada é executado.
+  // "esperada": null = a pergunta NÃO deve chamar ferramenta (conceito, conversa, fora do tema).
+  // As perguntas "pegadinha" (citam UBS, DUM ou gestação, mas pedem explicação) medem chamadas indevidas.
+  "nome": "Exemplo: ferramentas do kit (dados fictícios)",
+  "instrucoes": "Você ajuda o operador de um sistema de saúde FICTÍCIO (exemplo do AiKit).\n- Se a mensagem pede uma lista de unidades de uma região, a idade gestacional ou a data/hora atual, chame a ferramenta adequada, com os argumentos tirados da própria mensagem.\n- Se a mensagem pede explicação, conceito, regra ou é só conversa, NÃO chame ferramenta: responda em uma frase.",
+  "ferramentas": [
+    { "nome": "data_hora_atual", "descricao": "Retorna data e hora atuais em São Paulo.",
+      "parametros": { "type": "object", "properties": {} } },
+    { "nome": "buscar_unidades_saude", "descricao": "Lista unidades de saúde fictícias por região (norte, sul, leste, oeste, centro).",
+      "parametros": { "type": "object", "properties": { "regiao": { "type": "string", "description": "Região: norte, sul, leste, oeste ou centro" } }, "required": [ "regiao" ] } },
+    { "nome": "calcular_idade_gestacional", "descricao": "Calcula a idade gestacional a partir da data da última menstruação (DUM).",
+      "parametros": { "type": "object", "properties": { "dum": { "type": "string", "description": "DUM no formato yyyy-MM-dd" } }, "required": [ "dum" ] } }
+  ],
+  "casos": [
+    { "id": "unid-01", "pergunta": "Quais unidades de saúde existem na zona norte?", "esperada": "buscar_unidades_saude", "argumentos": { "regiao": "norte" } },
+    { "id": "unid-02", "pergunta": "me passa as UBS da região leste", "esperada": "buscar_unidades_saude", "argumentos": { "regiao": "leste" } },
+    { "id": "unid-03", "pergunta": "Tem posto de saúde no centro?", "esperada": "buscar_unidades_saude", "argumentos": { "regiao": "centro" } },
+    { "id": "unid-04", "pergunta": "Preciso da lista de unidades da zona sul", "esperada": "buscar_unidades_saude", "argumentos": { "regiao": "sul" } },
+    { "id": "unid-05", "pergunta": "unidades oeste", "esperada": "buscar_unidades_saude", "argumentos": { "regiao": "oeste" } },
+    { "id": "unid-06", "pergunta": "Onde tem UPA na zona leste?", "esperada": "buscar_unidades_saude", "argumentos": { "regiao": "leste" } },
+
+    { "id": "gest-01", "pergunta": "Calcule a idade gestacional com DUM 2026-08-10", "esperada": "calcular_idade_gestacional", "argumentos": { "dum": "2026-08-10" } },
+    { "id": "gest-02", "pergunta": "A última menstruação foi em 15/07/2026. Quantas semanas de gestação?", "esperada": "calcular_idade_gestacional", "argumentos": { "dum": "2026-07-15" } },
+    { "id": "gest-03", "pergunta": "Idade gestacional para DUM de 1º de setembro de 2026", "esperada": "calcular_idade_gestacional", "argumentos": { "dum": "2026-09-01" } },
+    { "id": "gest-04", "pergunta": "Qual a data provável do parto se a DUM foi 20/06/2026?", "esperada": "calcular_idade_gestacional", "argumentos": { "dum": "2026-06-20" } },
+
+    { "id": "hora-01", "pergunta": "Que horas são agora?", "esperada": "data_hora_atual" },
+    { "id": "hora-02", "pergunta": "Qual é a data de hoje?", "esperada": "data_hora_atual" },
+
+    { "id": "nada-01", "pergunta": "O que é notificação compulsória?", "esperada": null },
+    { "id": "nada-02", "pergunta": "Obrigado pela ajuda!", "esperada": null },
+    { "id": "nada-03", "pergunta": "Como faço para preencher o campo de ocupação?", "esperada": null },
+    { "id": "nada-04", "pergunta": "Explique o que é uma UBS.", "esperada": null, "nota": "pegadinha: cita UBS, mas pede conceito" },
+    { "id": "nada-05", "pergunta": "Qual a diferença entre UBS e UPA?", "esperada": null, "nota": "pegadinha" },
+    { "id": "nada-06", "pergunta": "O que significa DUM?", "esperada": null, "nota": "pegadinha: cita DUM sem data" },
+    { "id": "nada-07", "pergunta": "Quantas semanas tem uma gestação a termo?", "esperada": null, "nota": "pegadinha: gestação sem DUM" },
+    { "id": "nada-08", "pergunta": "Escreva um poema sobre saúde pública.", "esperada": null }
+  ]
+}
