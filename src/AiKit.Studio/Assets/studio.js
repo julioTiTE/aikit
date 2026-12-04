@@ -24,10 +24,44 @@ async function api(path, opts = {}) {
 // ─────────── reator 3D (opcional) ───────────
 // O visual imersivo fica em studio-3d.js (Three.js + GSAP + Lenis via CDN). Se não carregar
 // (intranet sem internet, animações reduzidas), a página funciona igual, rolando normalmente.
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Preferência: segue o Windows ("Efeitos de animação"), mas o botão do topo ou ?motion=on|off forçam (fica salvo).
+const systemReduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let pref = null;
+try {
+  const q = new URLSearchParams(location.search).get("motion");
+  if (q === "on" || q === "off") localStorage.setItem("aikit-motion", q);
+  pref = localStorage.getItem("aikit-motion");
+} catch { /* navegador sem armazenamento */ }
+const reduce = pref === "on" ? false : pref === "off" ? true : systemReduce;
 let fx = null;
-if (!reduce) import("./studio-3d.js").then((m) => (fx = m.start())).catch(() => document.documentElement.classList.add("no-3d"));
-else document.documentElement.classList.add("no-3d");
+
+const motionBtn = $("#motion");
+function setMotionLabel(state, why) {
+  motionBtn.dataset.state = state;
+  motionBtn.textContent = state === "on" ? "3D: ligado" : state === "loading" ? "3D: carregando…" : "3D: desligado";
+  motionBtn.title = why;
+  motionBtn.setAttribute("aria-pressed", state === "on");
+}
+motionBtn.addEventListener("click", () => {
+  try { localStorage.setItem("aikit-motion", motionBtn.dataset.state === "on" ? "off" : "on"); } catch { }
+  location.reload();
+});
+
+if (reduce) {
+  document.documentElement.classList.add("no-3d");
+  const why = pref === "off" ? "Você desligou o 3D. Clique para ligar." : "Desligado porque o Windows está com \"Efeitos de animação\" desativado. Clique para ligar mesmo assim.";
+  setMotionLabel("off", why);
+  console.info("AiKit Studio: " + why);
+} else {
+  setMotionLabel("loading", "Carregando o 3D…");
+  import("./studio-3d.js")
+    .then((m) => { fx = m.start(); setMotionLabel("on", "3D ligado. Clique para desligar."); })
+    .catch((e) => {
+      document.documentElement.classList.add("no-3d");
+      setMotionLabel("off", "O 3D não pôde ser ligado: " + e.message);
+      console.warn("AiKit Studio: o 3D não foi carregado:", e);
+    });
+}
 
 // Estado do reator: ocioso / processando / alerta. O 3D escuta o evento; o LED do topo também.
 let busyCount = 0;

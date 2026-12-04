@@ -9,11 +9,13 @@
 //   ocioso → respira devagar · processando (studio:state busy) → acelera, brilha e muda de cor
 //   servidor fora do ar (studio:alarm) → pulsa em alerta
 // Nada aqui é necessário para o Studio funcionar: se este arquivo não carregar, a página só rola normal.
+// O 3D também precisa de WebGL: sem ele (máquina virtual, aceleração desligada), start() lança erro e o studio.js avisa.
 
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
-import { gsap } from "https://cdn.jsdelivr.net/npm/gsap@3.15.1/+esm";
-import { ScrollTrigger } from "https://cdn.jsdelivr.net/npm/gsap@3.15.1/ScrollTrigger/+esm";
-import Lenis from "https://cdn.jsdelivr.net/npm/lenis@1.3.30/+esm";
+// Bibliotecas embutidas no pacote (nada vem de CDN): funciona em rede corporativa e sem internet.
+// Versões e licenças: src/AiKit.Studio/THIRD-PARTY-NOTICES.md
+import * as THREE from "./lib-three.js";        // three 0.160.0 (MIT)
+import { gsap, ScrollTrigger } from "./lib-gsap.js";   // gsap 3.15.1 + ScrollTrigger (licença padrão GSAP, sem custo)
+import Lenis from "./lib-lenis.js";             // lenis 1.3.30 (MIT)
 
 const COLORS = {
   cyan: new THREE.Color("#3ae6ff"),
@@ -80,6 +82,10 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 export function start() {
+  // Sem WebGL não há 3D: falha antes de mexer na página
+  const probe = document.createElement("canvas");
+  if (!(probe.getContext("webgl2") || probe.getContext("webgl"))) throw new Error("WebGL indisponível neste navegador");
+
   gsap.registerPlugin(ScrollTrigger);
   const root = document.documentElement;
   root.classList.add("fx");
