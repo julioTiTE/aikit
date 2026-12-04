@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AiKit · Agente com aprovação humana (exemplo)</title>
+<!-- Exemplo do AiKit.Agents: roteador semântico, consultas (ferramentas do kit) e ações que só acontecem com aprovação.
+     Dados FICTÍCIOS. A agenda de retornos vive na memória do exemplo. -->
+<style>
+  :root { --bg: #04080c; --surface: #0a1118; --line: #1b2a36; --text: #e2ecf2; --muted: #8a9db0; --neon: #3ae6ff; --ok: #5ff0a2; --warn: #ffc46b; --bad: #ff7a85; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(120% 80% at 75% 10%, #0b1c26 0%, var(--bg) 60%); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid var(--line); }
+  header a { color: var(--muted); text-decoration: none; } header a:hover { color: var(--text); } header b { color: var(--neon); font-weight: 600; }
+  main { max-width: 900px; margin: 0 auto; padding: 28px 24px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .chat { margin-top: 20px; display: grid; gap: 12px; }
+  .msg { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); max-width: 88%; }
+  .msg.user { justify-self: end; background: #0f2230; border-color: #1f3b4d; }
+  .trail { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .trail span { font: 11.5px "Cascadia Code", Consolas, monospace; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .trail span.rota { color: var(--neon); border-color: rgba(58, 230, 255, .4); }
+  .trail span.proposta { color: var(--warn); border-color: rgba(255, 196, 107, .45); }
+  .proposal { margin-top: 10px; padding: 12px 14px; border: 1px solid rgba(255, 196, 107, .45); border-radius: 10px; background: rgba(255, 196, 107, .06); }
+  .proposal b { color: var(--warn); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; display: block; margin-bottom: 4px; }
+  .proposal .row { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+  .proposal.done { border-color: rgba(95, 240, 162, .45); background: rgba(95, 240, 162, .06); }
+  .proposal.done b { color: var(--ok); }
+  .proposal.no { opacity: .6; }
+  button { font: inherit; padding: 8px 16px; border-radius: 9px; border: 1px solid var(--line); background: #0f1a24; color: var(--text); cursor: pointer; }
+  button.primary { background: var(--neon); color: #03141a; border-color: var(--neon); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  form { display: flex; gap: 10px; margin-top: 18px; }
+  textarea { flex: 1; font: inherit; color: var(--text); background: #06101a; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; resize: vertical; min-height: 48px; }
+  textarea:focus { outline: 2px solid var(--neon); outline-offset: 1px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chips button { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; color: var(--muted); background: none; }
+  .chips button:hover { color: var(--text); border-color: var(--neon); }
+  .info { margin-top: 10px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/"><b>AiKit</b></a>
+  <span class="muted">Agente com aprovação humana · dados fictícios</span>
+  <a href="/revisor.html" style="margin-left:auto">Revisor</a>
+  <a href="/aikit/studio/">Studio</a>
+</header>
+
+<main>
+  <h1>Agente: consulta sozinho, altera só com você</h1>
+  <p class="muted">O roteador escolhe o especialista por similaridade (embeddings, sem LLM). Consultas rodam na hora;
+    ações que alteram dados viram <b>propostas</b> de uso único, com prazo, que só acontecem quando você aprova.</p>
+  <p class="info muted" id="info"></p>
+
+  <div class="chips" aria-label="Pedidos de exemplo">
+    <button type="button">Quais unidades tem na zona norte?</button>
+    <button type="button">Agende o retorno da ficha F-001 na UBS Exemplo Norte I em 2026-12-10</button>
+    <button type="button">Quais retornos estão agendados?</button>
+    <button type="button">Idade gestacional com DUM 2026-08-10</button>
+  </div>
+
+  <div class="chat" id="chat" aria-live="polite"></div>
+
+  <form id="form">
+    <label for="msg" style="position:absolute;left:-9999px">Pedido</label>
+    <textarea id="msg" rows="2" placeholder="Peça uma consulta ou uma ação…"></textarea>
+    <button type="submit" class="primary" id="send">Enviar</button>
+  </form>
+</main>
+
+<script>
+  const base = "/aikit/agente";
+  const chat = document.getElementById("chat");
+  const history = [];
+  let cfg = null;
+
+  async function config() {
+    if (!cfg) cfg = await fetch(base + "/config", { credentials: "same-origin" }).then((r) => r.json());
+    return cfg;
+  }
+  async function post(path, body) {
+    const c = await config();
+    const res = await fetch(base + path, {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", [c.header || "RequestVerificationToken"]: c.token },
+      body: body ? JSON.stringify(body) : "{}",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && data.erro) throw new Error(data.erro);
+    return { ok: res.ok, data };
+  }
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+  function proposalCard(p) {
+    const card = el("div", "proposal");
+    card.append(el("b", null, "Aguardando sua aprovação"), el("div", null, p.summary));
+    const until = new Date(p.expiresAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const row = el("div", "row");
+    const yes = el("button", "primary", "Aprovar"), no = el("button", null, "Recusar");
+    const note = el("span", "muted", `vale até ${until}`);
+    yes.type = no.type = "button";
+    yes.onclick = async () => {
+      yes.disabled = no.disabled = true;
+      try {
+        const { ok, data } = await post("/approve/" + encodeURIComponent(p.id));
+        card.classList.add(ok ? "done" : "no");
+        card.querySelector("b").textContent = ok ? "Aprovada e executada" : "Não executada";
+        note.textContent = ok ? (data.result || data.message) : data.message;
+        if (ok) history.push({ role: "assistant", content: data.message });
+      } catch (e) { note.textContent = e.message; yes.disabled = no.disabled = false; }
+    };
+    no.onclick = async () => {
+      yes.disabled = no.disabled = true;
+      await post("/reject/" + encodeURIComponent(p.id)).catch(() => {});
+      card.classList.add("no"); card.querySelector("b").textContent = "Recusada"; note.textContent = "Nada foi alterado.";
+    };
+    row.append(yes, no, note);
+    card.append(row);
+    return card;
+  }
+
+  async function send(text) {
+    text = text.trim();
+    if (!text) return;
+    chat.append(el("div", "msg user", text));
+    const box = el("div", "msg", "Pensando…");
+    chat.append(box);
+    const btn = document.getElementById("send");
+    btn.disabled = true;
+    try {
+      const { data } = await post("/run", { message: text, history });
+      box.textContent = data.text;
+      const trail = el("div", "trail");
+      for (const s of data.steps) trail.append(el("span", s.kind, `${s.kind}: ${s.name}${s.ms ? " · " + s.ms + " ms" : ""}${s.ok ? "" : " (falhou)"}`));
+      trail.append(el("span", null, `total ${(data.ms / 1000).toFixed(1).replace(".", ",")} s`));
+      box.append(trail);
+      for (const p of data.proposals) box.append(proposalCard(p));
+      history.push({ role: "user", content: text }, { role: "assistant", content: data.text });
+    } catch (e) {
+      box.textContent = "Não consegui falar com o agente: " + e.message;
+    } finally { btn.disabled = false; }
+    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  document.getElementById("form").addEventListener("submit", (e) => { e.preventDefault(); const t = document.getElementById("msg"); send(t.value); t.value = ""; });
+  document.getElementById("msg").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); document.getElementById("form").requestSubmit(); } });
+  document.querySelectorAll(".chips button").forEach((b) => b.addEventListener("click", () => send(b.textContent)));
+
+  config().then((c) => {
+    document.getElementById("info").textContent =
+      `Roteador: ${c.router ? "ligado (" + c.routes.map((r) => r.name).join(", ") + ")" : "desligado (sem embeddings ou sem rotas: agente geral)"}` +
+      ` · Ações com aprovação: ${c.actions.map((a) => a.name).join(", ") || "nenhuma"} · propostas valem ${c.approvalMinutes} min.`;
+  }).catch((e) => { document.getElementById("info").textContent = "Agente indisponível: " + e.message; });
+</script>
+</body>
+</html>

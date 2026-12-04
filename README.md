@@ -43,6 +43,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 | OpenTelemetry | Traces/métricas GenAI padrão (Aspire, Jaeger, App Insights, Prometheus) | LLMOps |
 | `AiKit.Rag` | Chunking, embeddings, pgvector com HNSW, resposta **citando fontes**, limiar de relevância | RAG, embeddings, busca semântica, banco vetorial |
 | `AiKit.Extract` | **"A IA extrai, o código decide"** para qualquer texto: fatos de opção, sim/não, número, data e trecho, validados e ancorados no texto; comparação com o formulário em C# | Saída estruturada, extração de informação, guardrails |
+| `AiKit.Agents` | Agente que consulta sozinho e **altera só com aprovação humana** (propostas de uso único, por usuário, com prazo); roteador semântico por embeddings | Agentes, human-in-the-loop, router, guardrails |
 | Sample API | Chat e agente com **SSE streaming**, RAG, página de testes | Streaming de tokens, UX de latência, tool calling, agent loop |
 | Testes | Mascaramento, validação de documentos, streaming, chunker | Testes automatizados |
 
@@ -296,6 +297,23 @@ Na 0.1.6 (pronto para servidores separados):
 
 ---
 
+### Eval de ferramentas (function calling)
+Mede se o modelo escolhe a ferramenta certa, com os argumentos certos, e se **não** chama ferramenta quando a
+pergunta pede explicação. As ferramentas do arquivo viram **dublês**: o modelo vê nome, descrição e parâmetros,
+mas nada é executado. Por isso o eval é seguro mesmo para ferramentas que consultam banco.
+```bash
+dotnet run --project tools/AiKit.Eval -- --root tools/AiKit.Eval/exemplos/ferramentas \
+  --ferramentas tools/AiKit.Eval/exemplos/ferramentas/casos.json
+```
+- **Métricas:**
+  - acerto geral;
+  - escolha da ferramenta;
+  - argumentos (datas e números pelo valor: "10/03/2026" = "2026-03-10");
+  - **chamadas indevidas**, medidas com perguntas pegadinha como "o que é uma UBS?";
+  - esquecidas, tempo médio e p95.
+- **Relatório:** `ferramentas-<data>.md/.json`, que também aparece nos gráficos do Studio.
+- **No CI:** o workflow de eval roda junto com o do revisor, por enquanto só como relatório, até termos a linha de base.
+
 ## 4.3 Servidor MCP (`AiKit.Mcp`)
 
 As ferramentas que o sistema registra para o assistente viram ferramentas **MCP**: Claude, Copilot,
@@ -397,6 +415,8 @@ A folha fica num JSON do sistema, o mesmo para a tela e para o eval:
   ]
 }
 ```
+**Editor no Studio:** na estação Revisor, abra uma folha do sistema (`AiKit:Review:Sheets`) ou o exemplo e edite o JSON. A folha é conferida enquanto você digita, sem chamar a IA. Dá para ver o prompt exato que o modelo vai receber, testar com um texto e baixar o JSON. As respostas descartadas pela validação também aparecem.
+
 O formato antigo do `FactChecker` (`"facts"`) continua aceito. O `FactChecker` agora usa o `AiKit.Extract` por
 baixo, e o texto enviado ao modelo é idêntico (um teste garante isso), então o F1 do eval segue comparável.
 Uma folha com erro de digitação, como um fato inexistente ou uma resposta fora das opções, não carrega, e a mensagem diz o quê.
@@ -423,6 +443,40 @@ app.MapAiKitReview();                                     // /aikit/revisor
 - **"Ir para o campo":** dispara `aikit:goto`, e a página pode abrir a etapa certa.
 
 No exemplo: `http://localhost:5280/revisor.html`. É uma ficha fictícia de 3 etapas, com relatos prontos para testar.
+
+## 4.6 Agentes com aprovação humana (`AiKit.Agents`)
+
+**A regra:** o agente **consulta sozinho e altera só com você**.
+```csharp
+builder.Services.AddAiKitAgents(builder.Configuration);       // "AiKit:Agents": { "Routes": [...] }
+builder.Services.AddAiKitAgentActions(
+    AgentAction.Create(AgendarRetorno, "agendar_retorno", "Agenda o retorno da ficha.",
+        a => $"Agendar retorno da ficha {a["ficha"]} na {a["unidade"]} em {a["data"]}"));
+app.MapAiKitAgents();                                          // /aikit/agente
+```
+- **Consultas:** são as mesmas ferramentas do assistente e do MCP (`AddAiKitAssistantTools`). Executam na hora, e a trilha registra nome e tempo, nunca os argumentos.
+- **Ações** (alteram dados): quando o modelo chama uma, ela **não executa**. Vira uma **proposta** que:
+  - é de uso único;
+  - fica ligada a quem pediu (outra pessoa não aprova, nem descobre que ela existe);
+  - tem prazo (`ApprovalMinutes`, padrão 10 min);
+  - guarda os argumentos exatos que o operador viu.
+
+  Só `POST /approve/{id}` executa a ação. O texto do agente nunca diz "feito" antes da aprovação.
+- **Roteador semântico** (`Routes`): escolhe o especialista pela similaridade do pedido com os exemplos de cada rota (embeddings + cosseno). Não usa LLM, então é rápido em CPU.
+  - Cada rota tem a própria instrução e a lista de ferramentas permitidas.
+  - Abaixo do limiar (`RouterThreshold`), ou com empate (`RouterMargin`), o pedido vai ao agente geral.
+  - Sem embeddings, o roteador desliga sozinho.
+- **Memória curta:** as últimas `HistoryTurns` mensagens vão junto.
+- **Segurança:** a mensagem do usuário é tratada como dado. A mesma LGPD do pipeline (mascaramento) se aplica. A auditoria registra quem, a rota, os passos, as propostas e o tempo.
+- **Acesso:** a `Policy` do sistema ou só localhost, com o token antifalsificação de `/config`.
+
+**Pré-preenchimento (a IA propõe, o operador aplica):** a revisão em segundo plano agora também devolve
+`suggestions`, com valores para os campos **vazios** que o relato já responde (`Filler`). O widget mostra
+"A IA pode preencher", com **Aplicar** e **Aplicar todas**. Usa a mesma extração, sem chamada extra à IA, e nada é aplicado sem o clique do operador.
+
+No exemplo:
+- `http://localhost:5280/agente.html`: consultas, roteador e o `agendar_retorno` fictício, com Aprovar e Recusar;
+- `http://localhost:5280/revisor.html`: pré-preenchimento.
 
 ## 5. Roteiro: um piloto por sistema
 
