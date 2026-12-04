@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.Mcp</PackageId>
+    <Description>Servidor MCP pronto para qualquer sistema ASP.NET Core: as mesmas ferramentas do assistente (IAssistantToolset) ficam disponíveis para Claude, Copilot e Cursor. Chave por cliente, só leitura, auditoria. Duas linhas no Program.cs.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.AspNetCore\AiKit.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

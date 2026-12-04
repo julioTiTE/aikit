@@ -58,6 +58,23 @@ public static class AssistantToolsServiceCollectionExtensions
         services.AddScoped<IAssistantToolset, T>();
         return services;
     }
+
+    /// <summary>
+    /// Registra funções prontas (ex.: AIFunctionFactory.Create(...)) sem escrever uma classe.
+    /// triggers: palavras que fazem o widget oferecer estas ferramentas; sem triggers, elas ficam só para MCP e agentes.
+    /// </summary>
+    public static IServiceCollection AddAiKitAssistantTools(this IServiceCollection services, IEnumerable<AIFunction> tools, params string[] triggers)
+    {
+        services.AddSingleton<IAssistantToolset>(new StaticToolset(tools.ToList(), triggers));
+        return services;
+    }
+}
+
+/// <summary>Conjunto fixo de funções (sem dependências por requisição).</summary>
+public sealed class StaticToolset(IReadOnlyList<AIFunction> tools, string[] triggers) : IAssistantToolset
+{
+    public bool Handles(string question) => triggers.Length > 0 && AssistantTools.Mentions(question, triggers);
+    public IEnumerable<AIFunction> CreateTools() => tools;
 }
 
 /// <summary>Guarda o que as ferramentas devolveram nesta pergunta.</summary>

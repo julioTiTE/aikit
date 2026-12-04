@@ -1,6 +1,8 @@
 using System.Text.Json;
 using AiKit.Core;
 using AiKit.Core.Governance;
+using AiKit.AspNetCore;
+using AiKit.Mcp;
 using AiKit.Rag;
 using AiKit.Sample.Api;
 using Microsoft.Extensions.AI;
@@ -9,6 +11,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddAiKit(builder.Configuration);
 builder.Services.AddAiKitRag(builder.Configuration);
+
+// Ferramentas do kit (dados fictícios) registradas UMA vez: servem ao agente da tela e ao servidor MCP
+builder.Services.AddAiKitAssistantTools(SampleTools.All.OfType<AIFunction>(), "unidade", "unidades", "gestacional", "hora");
+builder.Services.AddAiKitMcp(builder.Configuration);
 
 var app = builder.Build();
 
@@ -28,6 +34,9 @@ app.Use(async (ctx, next) =>
 });
 
 // A tela (wwwroot/index.html) é HTML/CSS/JS puro: o mesmo visual do protótipo, ligado ao backend real
+// ─────────────────────── MCP: as ferramentas para Claude, Copilot, Cursor ───────────────────────
+app.MapAiKitMcp();
+
 app.UseDefaultFiles();
 app.UseStaticFiles();
 

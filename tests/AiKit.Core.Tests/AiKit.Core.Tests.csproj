@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AiKit.AspNetCore\AiKit.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Mcp\AiKit.Mcp.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Core\AiKit.Core.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Rag\AiKit.Rag.csproj" />
     <ProjectReference Include="..\..\tools\AiKit.Eval\AiKit.Eval.csproj" />
