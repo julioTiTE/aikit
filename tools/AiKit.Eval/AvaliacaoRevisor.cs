@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using AiKit.AspNetCore;
+using AiKit.Extract;
 using AiKit.Core.Pii;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -90,14 +91,14 @@ public static class AvaliacaoRevisor
         }
 
         // Modo fatos: a IA extrai, o código compara (FactChecker)
-        FactSheet? fatos = null;
+        ExtractSchema? fatos = null;   // formato antigo ("facts") ou folha nova do AiKit.Extract ("fields"/"checks")
         var instrucoes = conjunto.Instrucoes ?? "";
         var origem = "do arquivo de casos";
         if (conjunto.FatosArquivo is not null)
         {
             var caminho = Path.GetFullPath(conjunto.FatosArquivo, Path.GetDirectoryName(arquivo)!);
             if (!File.Exists(caminho)) { Console.Error.WriteLine($"Arquivo de fatos não encontrado: {caminho}"); return 2; }
-            fatos = FactChecker.Load(caminho);
+            fatos = ExtractSchema.Load(caminho);
             origem = Path.GetFileName(caminho) + " (a IA extrai, o código decide)";
         }
         else if (conjunto.InstrucoesArquivo is not null)
@@ -143,6 +144,7 @@ public static class AvaliacaoRevisor
                 {
                     var saidaFatos = await checker.CheckAsync(fatos, campos, caso.Texto);
                     achados = saidaFatos.Findings;
+                    descartados = saidaFatos.Discarded;
                     extraido = saidaFatos.Extracted.Count == 0
                         ? "(nada extraído)"
                         : string.Join("; ", saidaFatos.Extracted.Select(kv => $"{kv.Key}={kv.Value}"));

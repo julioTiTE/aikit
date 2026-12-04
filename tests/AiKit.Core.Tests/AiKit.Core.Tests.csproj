@@ -16,6 +16,7 @@
     <ProjectReference Include="..\..\src\AiKit.Studio\AiKit.Studio.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Core\AiKit.Core.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Rag\AiKit.Rag.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Extract\AiKit.Extract.csproj" />
     <ProjectReference Include="..\..\tools\AiKit.Eval\AiKit.Eval.csproj" />
   </ItemGroup>
 

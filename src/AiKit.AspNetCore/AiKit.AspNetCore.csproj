@@ -12,12 +12,14 @@
   <ItemGroup>
     <ProjectReference Include="..\AiKit.Core\AiKit.Core.csproj" />
     <ProjectReference Include="..\AiKit.Rag\AiKit.Rag.csproj" />
+    <ProjectReference Include="..\AiKit.Extract\AiKit.Extract.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- O painel vai dentro da DLL e é servido pelo próprio endpoint: não depende de wwwroot nem de static web assets -->
     <EmbeddedResource Include="Assets\aikit-assistant.js" LogicalName="AiKit.AspNetCore.aikit-assistant.js" />
     <EmbeddedResource Include="Assets\aikit-assistant.css" LogicalName="AiKit.AspNetCore.aikit-assistant.css" />
+    <EmbeddedResource Include="Assets\aikit-review.js" LogicalName="AiKit.AspNetCore.aikit-review.js" />
   </ItemGroup>
 
 </Project>

@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/AiKit.Core/AiKit.Core.csproj" />
     <Project Path="src/AiKit.Rag/AiKit.Rag.csproj" />
+    <Project Path="src/AiKit.Extract/AiKit.Extract.csproj" />
     <Project Path="src/AiKit.AspNetCore/AiKit.AspNetCore.csproj" />
     <Project Path="src/AiKit.Mcp/AiKit.Mcp.csproj" />
     <Project Path="src/AiKit.Studio/AiKit.Studio.csproj" />

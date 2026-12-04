@@ -42,6 +42,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 | `AuditChatClient` | Usuário, funcionalidade, modelo, tokens, latência, hash do prompt (não guarda o texto) | Observabilidade, custo, rastreabilidade |
 | OpenTelemetry | Traces/métricas GenAI padrão (Aspire, Jaeger, App Insights, Prometheus) | LLMOps |
 | `AiKit.Rag` | Chunking, embeddings, pgvector com HNSW, resposta **citando fontes**, limiar de relevância | RAG, embeddings, busca semântica, banco vetorial |
+| `AiKit.Extract` | **"A IA extrai, o código decide"** para qualquer texto: fatos de opção, sim/não, número, data e trecho, validados e ancorados no texto; comparação com o formulário em C# | Saída estruturada, extração de informação, guardrails |
 | Sample API | Chat e agente com **SSE streaming**, RAG, página de testes | Streaming de tokens, UX de latência, tool calling, agent loop |
 | Testes | Mascaramento, validação de documentos, streaming, chunker | Testes automatizados |
 
@@ -358,6 +359,70 @@ app.MapAiKitStudio();          // /aikit/studio
   **modo leve**: o mesmo reator, anéis, sinapses e estrelas desenhados em Canvas 2D, sem desfoque de CSS e com
   qualidade que baixa sozinha se ainda estiver pesado. O botão mostra **"Visual: modo leve"** e, com o mouse em cima,
   o motivo (também no console). Para testar: `?render=2d` ou `?render=3d` força um modo; `?render=auto` volta ao automático.
+
+## 4.5 Extração e revisão em segundo plano (`AiKit.Extract`)
+
+**A ideia (medida no eval):** modelos pequenos são fracos como juízes ("isto contradiz aquilo?") e bons extratores
+("onde aconteceu? casa, rua, trabalho… ou não informado"). No revisor de ficha, trocar o juiz pela extração levou o
+F1 de 38–63% para **93%**. O `AiKit.Extract` generaliza isso para qualquer formulário ou documento:
+
+1. **A IA extrai** (`Extractor`): lê o texto e responde em JSON, com opções fechadas. Tudo é validado por código:
+   - **opção:** só uma das `options`;
+   - **sim/não:** "sim" ou "nao";
+   - **número:** aceita "42 anos", "1,5" e "R$ 1.234,50", dentro de `min`/`max`;
+   - **data:** AAAA-MM-DD ou DD/MM/AAAA;
+   - **trecho:** só vale se estiver no texto.
+
+   Resposta inválida é descartada, com o motivo (o eval mostra). Com `"evidence": true`, cada resposta precisa vir
+   com o trecho que a comprova; trecho que não está no texto derruba a resposta. CPF, CNS e telefone são ocultados
+   antes do modelo.
+2. **O código decide** (`Decider`): compara cada fato com um campo da tela (`checks`). Opção e sim/não usam `expect`
+   (resposta → valores aceitos); número e data usam `tolerance`. É instantâneo e testável.
+
+A folha fica num JSON do sistema, o mesmo para a tela e para o eval:
+```json
+{
+  "instructions": "Você lê o RELATO de uma ficha de acidente.",
+  "fields": [
+    { "name": "local", "kind": "option", "description": "o LUGAR físico", "options": ["casa", "rua", "trabalho"] },
+    { "name": "alcool", "kind": "yesno", "description": "se a pessoa tinha bebido" },
+    { "name": "idade", "kind": "number", "min": 0, "max": 120, "description": "a idade em anos" },
+    { "name": "data", "kind": "date", "description": "o dia em que aconteceu" }
+  ],
+  "checks": [
+    { "fact": "local", "field": "TipoLocal", "expect": { "casa": ["Residência"], "rua": ["Via pública"] } },
+    { "fact": "alcool", "field": "Alcool", "expect": { "sim": ["Sim"] }, "says": { "sim": "a pessoa tinha bebido" } },
+    { "fact": "idade", "field": "Idade", "tolerance": 1 },
+    { "fact": "data", "field": "DataOcorrencia", "severity": "erro" }
+  ]
+}
+```
+O formato antigo do `FactChecker` (`"facts"`) continua aceito. O `FactChecker` agora usa o `AiKit.Extract` por
+baixo, e o texto enviado ao modelo é idêntico (um teste garante isso), então o F1 do eval segue comparável.
+Uma folha com erro de digitação, como um fato inexistente ou uma resposta fora das opções, não carrega, e a mensagem diz o quê.
+
+**Revisão em segundo plano.** O operador não espera a IA ao clicar em Gravar:
+```csharp
+builder.Services.AddAiKitReview(builder.Configuration);  // "AiKit:Review": { "Sheets": { "acidente": "ia/revisor-acidente.json" } }
+app.MapAiKitReview();                                     // /aikit/revisor
+```
+```html
+<script src="/aikit/revisor/review.js"></script>
+<script>
+  const revisao = AiKitReview.attach({ sheet: "acidente", text: "#Descricao", fields: "[data-aikit-field]",
+                                       start: "#etapa-relato", panel: "#revisaoIA" });
+  // no Gravar: const r = await revisao.now();   → normalmente já está pronto
+</script>
+```
+- **Quando começa:** quando a etapa do relato aparece. Depois, revisa a cada pausa na digitação (1,2 s) e o pedido anterior é cancelado.
+- **Cache por texto:** o servidor guarda a **extração** pelo resumo SHA-256 do texto. Mudar só um campo refaz a comparação na hora, sem chamar a IA.
+- **Sem chamadas repetidas:** pedidos iguais ao mesmo tempo viram **uma** chamada. Se todos desistem, porque o operador continuou digitando, a chamada é cancelada e libera a vaga da fila do servidor.
+- **Fila:** a extração usa a mesma fila do assistente.
+- **Auditoria:** quem, qual folha, quanto tempo e quantos pontos, nunca o texto.
+- **Acesso:** a `Policy` do sistema ou, sem ela, só localhost. O token antifalsificação vem de `/config`.
+- **"Ir para o campo":** dispara `aikit:goto`, e a página pode abrir a etapa certa.
+
+No exemplo: `http://localhost:5280/revisor.html`. É uma ficha fictícia de 3 etapas, com relatos prontos para testar.
 
 ## 5. Roteiro: um piloto por sistema
 

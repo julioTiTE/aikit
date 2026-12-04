@@ -1,0 +1,33 @@
+{
+  // Folha de extração do EXEMPLO (ficha fictícia). Formato do AiKit.Extract:
+  //   fields = o que a IA extrai do relato (opção, sim/não, número, data, trecho)
+  //   checks = como o CÓDIGO compara cada fato com um campo da tela (sem IA)
+  // "evidence": true pede o trecho que comprova cada resposta e descarta o que não estiver no texto.
+  //   Antes de ligar num sistema real, rode o eval (tools/AiKit.Eval --revisor) e compare o F1.
+  "instructions": "Você lê o RELATO de uma ficha FICTÍCIA de acidente (exemplo do AiKit).",
+  "evidence": false,
+  "fields": [
+    { "name": "local", "kind": "option", "description": "o LUGAR físico onde aconteceu (não a atividade: entregador na rua = rua; loja ou obra onde trabalha = trabalho)",
+      "options": [ "casa", "rua", "trabalho", "escola", "bar" ] },
+    { "name": "trabalhando", "kind": "yesno", "description": "o texto diz se a pessoa estava trabalhando quando aconteceu" },
+    { "name": "alcool", "kind": "yesno", "description": "o texto diz se a pessoa tinha bebido bebida alcoólica" },
+    { "name": "tipo", "kind": "option", "description": "como aconteceu",
+      "options": [ "queda", "moto", "carro", "bicicleta", "atropelamento", "queimadura", "corte" ] },
+    { "name": "idade", "kind": "number", "min": 0, "max": 120, "description": "a idade da pessoa em anos, se o texto disser" },
+    { "name": "data", "kind": "date", "description": "o dia em que aconteceu, só se o texto disser a data" },
+    { "name": "objeto", "kind": "text", "maxLength": 60, "description": "o objeto ou meio que causou a lesão (ex.: escada, faca, panela)" }
+  ],
+  "checks": [
+    { "fact": "local", "field": "TipoLocal",
+      "expect": { "casa": [ "Residência" ], "rua": [ "Via pública" ], "trabalho": [ "Local de trabalho" ], "escola": [ "Escola" ], "bar": [ "Bar" ] },
+      "says": { "casa": "aconteceu em casa", "rua": "aconteceu na rua", "trabalho": "aconteceu no local de trabalho", "escola": "aconteceu na escola", "bar": "aconteceu em um bar" } },
+    { "fact": "trabalhando", "field": "AcidenteTrabalho", "expect": { "sim": [ "Sim" ], "nao": [ "Não" ] },
+      "says": { "sim": "a pessoa estava trabalhando", "nao": "a pessoa não estava trabalhando" } },
+    { "fact": "alcool", "field": "Alcool", "expect": { "sim": [ "Sim" ] }, "says": { "sim": "a pessoa tinha bebido" } },
+    { "fact": "tipo", "field": "TipoAcidente",
+      "expect": { "queda": [ "Queda" ], "moto": [ "Trânsito: moto" ], "carro": [ "Trânsito: carro" ], "bicicleta": [ "Trânsito: bicicleta" ],
+                  "atropelamento": [ "Atropelamento" ], "queimadura": [ "Queimadura" ], "corte": [ "Corte ou perfuração" ] } },
+    { "fact": "idade", "field": "Idade", "tolerance": 1 },
+    { "fact": "data", "field": "DataOcorrencia", "tolerance": 0, "severity": "erro" }
+  ]
+}

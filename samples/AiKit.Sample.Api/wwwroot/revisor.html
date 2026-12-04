@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AiKit · Revisor em segundo plano (exemplo)</title>
+<!-- Exemplo de ficha FICTÍCIA com a revisão em segundo plano do AiKit (aikit-review.js).
+     A revisão começa sozinha na etapa do relato; ao clicar em Gravar, o resultado normalmente já está pronto. -->
+<style>
+  :root {
+    --bg: #04080c; --surface: #0a1118; --line: #1b2a36; --text: #e2ecf2; --muted: #8a9db0; --neon: #3ae6ff;
+    /* o painel do revisor se adapta pelo CSS da página */
+    --aikit-rv-bg: #0d1720; --aikit-rv-line: #1f3240; --aikit-rv-text: #e2ecf2; --aikit-rv-item: #131f29; --aikit-rv-accent: #3ae6ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(120% 80% at 75% 10%, #0b1c26 0%, var(--bg) 60%); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid var(--line); }
+  header a { color: var(--muted); text-decoration: none; }
+  header a:hover { color: var(--text); }
+  header b { color: var(--neon); font-weight: 600; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  ol.steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 24px 0; counter-reset: s; }
+  ol.steps li { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; counter-increment: s; }
+  ol.steps li::before { content: counter(s) " · "; }
+  ol.steps li[aria-current] { color: var(--text); border-color: var(--neon); box-shadow: inset 0 -2px 0 var(--neon); }
+  section.step { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  section.step[hidden] { display: none; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea { width: 100%; font: inherit; color: var(--text); background: #06101a; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+  textarea { min-height: 130px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--neon); outline-offset: 1px; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 26px; }
+  .check input { width: auto; }
+  .check label { margin: 0; color: var(--text); font-size: 14px; }
+  .actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 20px; }
+  button.btn { font: inherit; padding: 9px 18px; border-radius: 9px; border: 1px solid var(--line); background: #0f1a24; color: var(--text); cursor: pointer; }
+  button.primary { background: var(--neon); color: #03141a; border-color: var(--neon); font-weight: 600; }
+  #revisaoIA { margin-top: 18px; }
+  #saida { margin-top: 14px; min-height: 1.5em; }
+  .exemplos { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .exemplos button { font: 12.5px inherit; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
+  .exemplos button:hover { color: var(--text); border-color: var(--neon); }
+  @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <a href="/"><b>AiKit</b></a>
+  <span class="muted">Revisor em segundo plano · ficha fictícia</span>
+  <a href="/aikit/studio/" style="margin-left:auto">Studio</a>
+</header>
+
+<main>
+  <h1>Ficha de acidente (exemplo)</h1>
+  <p class="muted">A IA lê o relato e extrai os fatos; o código compara com os campos. A revisão começa sozinha na
+    etapa 3, enquanto você escreve. Mudar um campo atualiza a revisão na hora, sem chamar a IA de novo.</p>
+
+  <ol class="steps" id="passos">
+    <li aria-current="step">Pessoa</li>
+    <li>Ocorrência</li>
+    <li>Relato</li>
+  </ol>
+
+  <form id="ficha" novalidate>
+    <section class="step" id="etapa-1">
+      <div class="grid">
+        <div><label for="Idade">Idade (anos)</label><input id="Idade" type="number" min="0" max="120" value="34" data-aikit-field></div>
+        <div><label for="Sexo">Sexo</label>
+          <select id="Sexo"><option value="">Selecione</option><option>Feminino</option><option selected>Masculino</option></select></div>
+      </div>
+      <div class="actions"><span></span><button type="button" class="btn primary" data-go="2">Próximo</button></div>
+    </section>
+
+    <section class="step" id="etapa-2" hidden>
+      <div class="grid">
+        <div><label for="DataOcorrencia">Data da ocorrência</label><input id="DataOcorrencia" type="date" value="2026-12-03" data-aikit-field></div>
+        <div><label for="TipoLocal">Local da ocorrência</label>
+          <select id="TipoLocal" data-aikit-field>
+            <option value="">Selecione</option><option>Residência</option><option selected>Via pública</option>
+            <option>Local de trabalho</option><option>Escola</option><option>Bar</option></select></div>
+        <div><label for="TipoAcidente">Tipo de acidente</label>
+          <select id="TipoAcidente" data-aikit-field>
+            <option value="">Selecione</option><option selected>Queda</option><option>Trânsito: moto</option><option>Trânsito: carro</option>
+            <option>Trânsito: bicicleta</option><option>Atropelamento</option><option>Queimadura</option><option>Corte ou perfuração</option></select></div>
+        <div><label for="Alcool">Uso de álcool</label>
+          <select id="Alcool" data-aikit-field><option value="">Selecione</option><option>Sim</option><option selected>Não</option><option>Ignorado</option></select></div>
+        <div class="check"><input id="AcidenteTrabalho" type="checkbox" data-aikit-field data-aikit-label="Acidente de trabalho"><label for="AcidenteTrabalho">Acidente de trabalho</label></div>
+      </div>
+      <div class="actions"><button type="button" class="btn" data-go="1">Voltar</button><button type="button" class="btn primary" data-go="3">Próximo</button></div>
+    </section>
+
+    <section class="step" id="etapa-3" hidden>
+      <label for="Descricao">Descrição do ocorrido</label>
+      <textarea id="Descricao" placeholder="Ex.: Paciente de 34 anos caiu da escada em casa no dia 03/12/2026, após beber em uma festa."></textarea>
+      <div class="exemplos" aria-label="Relatos de exemplo">
+        <button type="button" data-relato="Paciente de 34 anos caiu da escada em casa no dia 03/12/2026, após beber em uma festa de família.">Queda em casa</button>
+        <button type="button" data-relato="Motoboy de 27 anos, durante uma entrega, colidiu a moto com um carro na avenida no dia 02/12/2026.">Moto no trabalho</button>
+        <button type="button" data-relato="Cozinheira cortou a mão com a faca no restaurante onde trabalha, durante o expediente. Nega uso de álcool.">Corte no trabalho</button>
+      </div>
+      <div id="revisaoIA"></div>
+      <div class="actions"><button type="button" class="btn" data-go="2">Voltar</button><button type="button" class="btn primary" id="gravar">Gravar</button></div>
+      <div id="saida" class="muted" role="status"></div>
+    </section>
+  </form>
+</main>
+
+<script src="/aikit/revisor/review.js"></script>
+<script>
+  const passos = [...document.querySelectorAll("#passos li")];
+  function ir(n) {
+    document.querySelectorAll("section.step").forEach((s, i) => s.hidden = i !== n - 1);
+    passos.forEach((p, i) => p.toggleAttribute("aria-current", i === n - 1));
+  }
+  document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => ir(+b.dataset.go)));
+  // "Ir para o campo" do revisor: abre a etapa onde o campo está
+  document.addEventListener("aikit:goto", (e) => {
+    const etapa = e.target.closest("section.step");
+    if (etapa) ir(+etapa.id.split("-")[1]);
+  });
+
+  // A revisão começa quando a etapa 3 aparece; depois, a cada pausa na digitação ou mudança de campo
+  const revisao = AiKitReview.attach({
+    sheet: "acidente",
+    text: "#Descricao",
+    fields: "[data-aikit-field]",
+    start: "#etapa-3",
+    panel: "#revisaoIA",
+  });
+
+  document.querySelectorAll("[data-relato]").forEach((b) => b.addEventListener("click", () => {
+    const t = document.getElementById("Descricao");
+    t.value = b.dataset.relato;
+    t.dispatchEvent(new Event("input", { bubbles: true }));
+  }));
+
+  document.getElementById("gravar").addEventListener("click", async () => {
+    const saida = document.getElementById("saida");
+    const t0 = performance.now();
+    saida.textContent = "Conferindo…";
+    try {
+      const r = await revisao.now();   // normalmente já está pronto: a IA trabalhou enquanto você escrevia
+      const ms = Math.round(performance.now() - t0);
+      saida.textContent = r.waiting
+        ? "Escreva o relato antes de gravar."
+        : r.findings.length
+          ? `${r.findings.length} ponto(s) para conferir antes de gravar (resposta em ${ms} ms). Ficha fictícia: nada foi gravado.`
+          : `Pronto para gravar (resposta em ${ms} ms). Ficha fictícia: nada foi gravado.`;
+    } catch (e) {
+      saida.textContent = "A revisão da IA não respondeu (" + e.message + "). Em um sistema real, a gravação segue sem ela.";
+    }
+  });
+</script>
+</body>
+</html>
