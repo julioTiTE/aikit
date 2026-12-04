@@ -57,7 +57,8 @@
 <main>
   <h1>Ficha de acidente (exemplo)</h1>
   <p class="muted">A IA lê o relato e extrai os fatos; o código compara com os campos. A revisão começa sozinha na
-    etapa 3, enquanto você escreve. Mudar um campo atualiza a revisão na hora, sem chamar a IA de novo.</p>
+    etapa 3, enquanto você escreve. Mudar um campo atualiza a revisão na hora, sem chamar a IA de novo. Campos vazios
+    que o relato já responde aparecem em "A IA pode preencher": nada é aplicado sem o seu clique.</p>
 
   <ol class="steps" id="passos">
     <li aria-current="step">Pessoa</li>
@@ -68,7 +69,7 @@
   <form id="ficha" novalidate>
     <section class="step" id="etapa-1">
       <div class="grid">
-        <div><label for="Idade">Idade (anos)</label><input id="Idade" type="number" min="0" max="120" value="34" data-aikit-field></div>
+        <div><label for="Idade">Idade (anos)</label><input id="Idade" type="number" min="0" max="120" data-aikit-field></div>
         <div><label for="Sexo">Sexo</label>
           <select id="Sexo"><option value="">Selecione</option><option>Feminino</option><option selected>Masculino</option></select></div>
       </div>
@@ -77,14 +78,14 @@
 
     <section class="step" id="etapa-2" hidden>
       <div class="grid">
-        <div><label for="DataOcorrencia">Data da ocorrência</label><input id="DataOcorrencia" type="date" value="2026-12-03" data-aikit-field></div>
+        <div><label for="DataOcorrencia">Data da ocorrência</label><input id="DataOcorrencia" type="date" data-aikit-field></div>
         <div><label for="TipoLocal">Local da ocorrência</label>
           <select id="TipoLocal" data-aikit-field>
             <option value="">Selecione</option><option>Residência</option><option selected>Via pública</option>
             <option>Local de trabalho</option><option>Escola</option><option>Bar</option></select></div>
         <div><label for="TipoAcidente">Tipo de acidente</label>
           <select id="TipoAcidente" data-aikit-field>
-            <option value="">Selecione</option><option selected>Queda</option><option>Trânsito: moto</option><option>Trânsito: carro</option>
+            <option value="">Selecione</option><option>Queda</option><option>Trânsito: moto</option><option>Trânsito: carro</option>
             <option>Trânsito: bicicleta</option><option>Atropelamento</option><option>Queimadura</option><option>Corte ou perfuração</option></select></div>
         <div><label for="Alcool">Uso de álcool</label>
           <select id="Alcool" data-aikit-field><option value="">Selecione</option><option>Sim</option><option selected>Não</option><option>Ignorado</option></select></div>

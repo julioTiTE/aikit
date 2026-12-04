@@ -6,6 +6,7 @@
     <ProjectReference Include="..\..\src\AiKit.AspNetCore\AiKit.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Mcp\AiKit.Mcp.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Studio\AiKit.Studio.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Agents\AiKit.Agents.csproj" />
   </ItemGroup>
 
   <ItemGroup>

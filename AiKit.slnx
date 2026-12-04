@@ -5,6 +5,7 @@
     <Project Path="src/AiKit.Extract/AiKit.Extract.csproj" />
     <Project Path="src/AiKit.AspNetCore/AiKit.AspNetCore.csproj" />
     <Project Path="src/AiKit.Mcp/AiKit.Mcp.csproj" />
+    <Project Path="src/AiKit.Agents/AiKit.Agents.csproj" />
     <Project Path="src/AiKit.Studio/AiKit.Studio.csproj" />
   </Folder>
   <Folder Name="/samples/">
