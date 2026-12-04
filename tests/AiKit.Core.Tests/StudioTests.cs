@@ -47,7 +47,7 @@ public class StudioTests
         Assert.NotNull(s);
         using var doc = JsonDocument.Parse(s!);
         Assert.True(doc.RootElement.GetProperty("sheet").GetProperty("facts").GetArrayLength() > 0);
-        foreach (var asset in new[] { "studio.html", "studio.css", "studio.js", "studio-3d.js" })
+        foreach (var asset in new[] { "studio.html", "studio.css", "studio.js", "studio-3d.js", "lib-three.js", "lib-gsap.js", "lib-lenis.js" })
             Assert.NotNull(typeof(StudioOptions).Assembly.GetManifestResourceStream("AiKit.Studio.Assets." + asset));
     }
 }
