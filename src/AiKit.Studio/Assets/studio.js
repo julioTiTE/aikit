@@ -21,42 +21,67 @@ async function api(path, opts = {}) {
   return body;
 }
 
-// ─────────── fundo 3D (opcional) ───────────
-let core = null;
-(async () => {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  try {
-    const { init } = await import("./core3d.js");
-    core = init($("#core"));
-    core.setProgress(1);
-    core.setDock(1);
-  } catch { /* sem internet para o Three.js: fica o gradiente */ }
-})();
-const busy = (on) => core?.setPulse(on ? 0.8 : 0);
+// ─────────── reator 3D (opcional) ───────────
+// O visual imersivo fica em studio-3d.js (Three.js + GSAP + Lenis via CDN). Se não carregar
+// (intranet sem internet, animações reduzidas), a página funciona igual, rolando normalmente.
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let fx = null;
+if (!reduce) import("./studio-3d.js").then((m) => (fx = m.start())).catch(() => document.documentElement.classList.add("no-3d"));
+else document.documentElement.classList.add("no-3d");
 
-// ─────────── abas ───────────
-const tabs = [...document.querySelectorAll('[role="tab"]')];
-const loaded = new Set();
-function show(tab) {
-  for (const t of tabs) {
-    const on = t === tab;
-    t.setAttribute("aria-selected", on);
-    t.tabIndex = on ? 0 : -1;
-    $("#" + t.getAttribute("aria-controls")).hidden = !on;
-  }
-  const id = tab.id.slice(2);
-  history.replaceState(null, "", "#" + id);
-  if (!loaded.has(id)) { loaded.add(id); loaders[id]?.(); }
+// Estado do reator: ocioso / processando / alerta. O 3D escuta o evento; o LED do topo também.
+let busyCount = 0;
+function busy(on, label = "processando") {
+  busyCount = Math.max(0, busyCount + (on ? 1 : -1));
+  const state = busyCount > 0 ? "busy" : "idle";
+  document.dispatchEvent(new CustomEvent("studio:state", { detail: { state } }));
+  $("#led").dataset.state = state;
+  $("#ledText").textContent = busyCount > 0 ? label : "ocioso";
 }
-tabs.forEach((t, i) => {
-  t.addEventListener("click", () => show(t));
-  t.addEventListener("keydown", (e) => {
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!d) return;
-    const next = tabs[(i + d + tabs.length) % tabs.length];
-    next.focus(); show(next);
-  });
-});
+function alarm(on) {
+  document.dispatchEvent(new CustomEvent("studio:alarm", { detail: { on } }));
+  if (on) { $("#led").dataset.state = "alarm"; $("#ledText").textContent = "servidor fora do ar"; }
+}
+
+// Decodificação: os números passam por caracteres aleatórios até travar no valor real
+const GLYPHS = "0123456789ABCDEF#%/<>*";
+function decode(node, text) {
+  text = String(text ?? "");
+  if (reduce || !text) { node.textContent = text; return; }
+  const t0 = performance.now(), dur = 520 + Math.random() * 260;
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur);
+    const fixed = Math.floor(k * text.length);
+    let out = text.slice(0, fixed);
+    for (let i = fixed; i < text.length; i++) out += text[i] === " " ? " " : GLYPHS[(Math.random() * GLYPHS.length) | 0];
+    node.textContent = out;
+    if (k < 1) requestAnimationFrame(step); else node.textContent = text;
+  };
+  requestAnimationFrame(step);
+}
+
+// ─────────── navegação entre estações ───────────
+const navLinks = [...document.querySelectorAll(".tabs a")];
+function goTo(id) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  if (fx?.scrollTo) fx.scrollTo(target);
+  else target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  history.replaceState(null, "", "#" + id);
+}
+document.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener("click", (e) => {
+  e.preventDefault(); goTo(a.getAttribute("href").slice(1));
+}));
+const stationObserver = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const id = e.target.dataset.station;
+    navLinks.forEach((a) => a.toggleAttribute("aria-current", a.dataset.station === id));
+    if (a11yCurrent !== id) { a11yCurrent = id; document.dispatchEvent(new CustomEvent("studio:station", { detail: { id } })); }
+  }
+}, { rootMargin: "-45% 0px -45% 0px" });
+let a11yCurrent = null;
+document.querySelectorAll(".station").forEach((s) => stationObserver.observe(s));
 
 // ─────────── visão geral ───────────
 let info = null;
@@ -64,7 +89,8 @@ async function loadOverview() {
   info = await api("info");
   $("#sysName").textContent = info.system;
   $("#version").textContent = info.version ? "v" + info.version : "";
-  $("#heroTitle").textContent = `Como está a IA do ${info.system}`;
+  $("#heroSys").textContent = info.system;
+  $("#introSys").textContent = info.system;
 
   const kv = $("#models");
   kv.replaceChildren();
@@ -88,6 +114,9 @@ async function loadHealth() {
   s.replaceChildren(el("span", { className: "dot" }), el("span", { textContent: "Verificando…" }));
   const h = await api("health").catch((e) => ({ ok: false, note: e.message }));
   const state = h.ok === true ? "ok" : h.ok === false ? "bad" : "warn";
+  alarm(h.ok === false);
+  decode($("#rdServer"), h.ok === true ? "ONLINE" : h.ok === false ? "OFFLINE" : "N/D");
+  decode($("#rdMs"), h.ms != null ? h.ms + " ms" : "—");
   const text = h.ok === true ? "No ar" : h.ok === false ? "Fora do ar" : "Não verificado";
   s.replaceChildren(el("span", { className: "dot " + state }), el("span", { textContent: text }));
   $("#hDetail").textContent = h.ok === true
@@ -109,11 +138,12 @@ async function loadAssistant() {
 
   const s = a.status;
   const stat = (n, label) => el("div", { className: "stat" }, el("b", { textContent: n }), el("span", { textContent: label }));
-  box.append(el("div", { className: "stats" },
-    stat(s.documents, "documentos na base"),
-    stat(s.chunks, "trechos indexados"),
-    stat(s.cachedAnswers ?? 0, "respostas em cache"),
-    stat(s.lastSync ? fmtDate(s.lastSync) : "–", "última sincronização")));
+  const stats = el("div", { className: "stats" },
+    stat("", "documentos na base"), stat("", "trechos indexados"),
+    stat("", "respostas em cache"), stat("", "última sincronização"));
+  box.append(stats);
+  const vals = [s.documents, s.chunks, s.cachedAnswers ?? 0, s.lastSync ? fmtDate(s.lastSync) : "–"];
+  stats.querySelectorAll("b").forEach((b, i) => decode(b, vals[i]));
 
   const f = a.feedback;
   if (f.total > 0) {
@@ -138,6 +168,8 @@ $("#refresh").addEventListener("click", loadOverview);
 async function loadTools() {
   const list = $("#toolList");
   const tools = await api("tools");
+  decode($("#rdTools"), String(tools.length));
+  document.dispatchEvent(new CustomEvent("studio:tools", { detail: { count: tools.length } }));
   list.replaceChildren();
   if (!tools.length) {
     list.append(el("li", { className: "empty", textContent: "Nenhuma ferramenta registrada (AddAiKitAssistantTools)." }));
@@ -179,7 +211,7 @@ function openTool(t) {
       if (v === "") continue;
       args[name] = p.type === "number" || p.type === "integer" ? Number(v) : p.type === "boolean" ? v === "true" : v;
     }
-    run.disabled = true; status.textContent = "Rodando…"; busy(true);
+    run.disabled = true; status.textContent = "Rodando…"; busy(true, "rodando " + t.name);
     try {
       const r = await api("tools/" + encodeURIComponent(t.name), { method: "POST", body: JSON.stringify(args) });
       out.hidden = false;
@@ -226,7 +258,7 @@ $("#rvRun").addEventListener("click", async () => {
   }).filter((f) => f.id);
 
   const btn = $("#rvRun");
-  btn.disabled = true; status.textContent = "A IA está lendo o texto…"; busy(true);
+  btn.disabled = true; status.textContent = "A IA está lendo o texto…"; busy(true, "revisor lendo");
   try {
     const r = await api("review", { method: "POST", body: JSON.stringify({ sheet, fields, text: $("#rvText").value }) });
     $("#rvResult").hidden = false;
@@ -251,6 +283,8 @@ async function loadEvals() {
   $("#evFolder").textContent = r.folder
     ? `Relatórios do AiKit.Eval em ${r.folder}`
     : "Configure AiKit:Studio:EvalResultsFolder com a pasta dos relatórios do AiKit.Eval.";
+  const lastRun = r.runs.at(-1);
+  decode($("#rdScore"), lastRun ? pct(lastRun.score) : "—");
   const charts = $("#evCharts");
   charts.replaceChildren();
   for (const [kind, title] of [["revisor", "Revisor · F1"], ["assistente", "Assistente · taxa de acerto"]]) {
@@ -281,14 +315,15 @@ function chart(title, runs) {
     .append(Object.assign(document.createElementNS(svgNs, "title"), { textContent: `${fmtDate(r.date)} · ${pct(r.score)}` })));
   const last = runs.at(-1), prev = runs.at(-2);
   const delta = prev ? Math.round((last.score - prev.score) * 100) : null;
-  return el("article", { className: "card chart" },
+  return el("article", { className: "card glass chart" },
     el("h2", { textContent: title }),
-    el("div", { className: "now", textContent: pct(last.score) }),
+    (() => { const n = el("div", { className: "now" }); decode(n, pct(last.score)); return n; })(),
     el("p", { className: "small muted", textContent: delta == null ? "primeira rodada" : `${delta >= 0 ? "+" : ""}${delta} p.p. em relação à rodada anterior` }),
     svg,
     el("div", { className: "legend" }, el("span", { textContent: fmtDate(runs[0].date) }), el("span", { textContent: `${runs.length} rodada(s)` }), el("span", { textContent: fmtDate(last.date) })));
 }
 
-// ─────────── início ───────────
-const loaders = { overview: loadOverview, tools: loadTools, review: loadExample, evals: loadEvals };
-show(document.getElementById("t-" + (location.hash.slice(1) || "overview")) ?? tabs[0]);
+// ─────────── início: carrega todas as estações ───────────
+for (const load of [loadOverview, loadTools, loadExample, loadEvals])
+  load().catch((e) => console.warn("Studio:", e.message));
+if (location.hash.length > 1) setTimeout(() => goTo(location.hash.slice(1)), 300);
