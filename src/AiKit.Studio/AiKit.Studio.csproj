@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.Studio</PackageId>
+    <Description>AiKit Studio: painel de administração da IA embutido em qualquer sistema ASP.NET Core (status do servidor de IA, assistente e feedback, ferramentas MCP, revisor de formulário e histórico de evals). Uma linha no Program.cs.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\**" LogicalName="AiKit.Studio.Assets.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.AspNetCore\AiKit.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

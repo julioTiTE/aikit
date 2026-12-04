@@ -10,9 +10,10 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `src/AiKit.AspNetCore`: widget do assistente, cache semântico, ferramentas (`IAssistantToolset`),
   `FormReviewer` (IA juíza) e `FactChecker` ("a IA extrai, o código decide").
 - `src/AiKit.Mcp`: servidor MCP genérico (SDK oficial C#); expõe as mesmas ferramentas do `IAssistantToolset`.
+- `src/AiKit.Studio`: painel de administração embutido (`/aikit/studio`): status, assistente e feedback, ferramentas, revisor, evals. Tela em `Assets/` (HTML/CSS/JS puro, recurso embutido).
 - `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`) e do revisor (`--revisor`); exemplos públicos em `exemplos/`.
 - `tools/AiKit.Gateway`: proxy com chave por sistema na frente do Ollama.
-- `samples/AiKit.Sample.Api`: exemplo e playground (a tela em `wwwroot` vai virar o AiKit Studio). Ferramentas de exemplo em `SampleTools.cs`.
+- `samples/AiKit.Sample.Api`: exemplo e playground (tela 3D em `wwwroot`; o Studio fica em `/aikit/studio`). Ferramentas de exemplo em `SampleTools.cs`.
 - `tests/AiKit.Core.Tests`: xUnit.
 
 ## Regras

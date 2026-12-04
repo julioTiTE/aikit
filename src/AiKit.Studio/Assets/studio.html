@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="%BASE%">
+<title>AiKit Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%233ae6ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/studio.css">
+</head>
+<body>
+<!-- Fundo: o núcleo 3D do AiKit (Three.js). Sem internet ou com animações reduzidas, fica um gradiente. -->
+<canvas id="core" class="core" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>AiKit <b>Studio</b></span><span class="sys" id="sysName"></span></div>
+  <nav class="tabs" role="tablist" aria-label="Seções do Studio">
+    <button role="tab" aria-selected="true"  aria-controls="p-overview" id="t-overview">Visão geral</button>
+    <button role="tab" aria-selected="false" aria-controls="p-tools"    id="t-tools"    tabindex="-1">Ferramentas</button>
+    <button role="tab" aria-selected="false" aria-controls="p-review"   id="t-review"   tabindex="-1">Revisor</button>
+    <button role="tab" aria-selected="false" aria-controls="p-evals"    id="t-evals"    tabindex="-1">Evals</button>
+  </nav>
+  <span class="ver" id="version"></span>
+</header>
+
+<main>
+  <!-- ═══════════ VISÃO GERAL ═══════════ -->
+  <section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview">
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Central de IA</p>
+        <h1 id="heroTitle">Como está a IA deste sistema</h1>
+      </div>
+      <button type="button" class="btn ghost" id="refresh">Atualizar</button>
+    </div>
+
+    <div class="grid">
+      <article class="card wide" aria-live="polite">
+        <h2>Servidor de IA</h2>
+        <div class="big" id="hStatus"><span class="dot"></span><span>Verificando…</span></div>
+        <p class="muted" id="hDetail"></p>
+        <div class="chips" id="hModels"></div>
+      </article>
+
+      <article class="card">
+        <h2>Modelos</h2>
+        <dl class="kv" id="models"></dl>
+      </article>
+
+      <article class="card">
+        <h2>Módulos ligados</h2>
+        <div class="chips" id="modules"></div>
+        <p class="muted small">Cada aba mostra o que este sistema registrou.</p>
+      </article>
+
+      <article class="card wide" id="assistantCard">
+        <h2>Assistente</h2>
+        <div id="assistant"><p class="muted">Carregando…</p></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ═══════════ FERRAMENTAS ═══════════ -->
+  <section class="panel" id="p-tools" role="tabpanel" aria-labelledby="t-tools" hidden>
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Ferramentas</p>
+        <h1>As funções que a IA pode chamar</h1>
+        <p class="muted">As mesmas servem ao assistente, aos agentes e ao MCP (Claude, Copilot, Cursor). Rodar aqui chama o código de verdade.</p>
+      </div>
+    </div>
+    <div class="split">
+      <ul class="tool-list card" id="toolList" aria-label="Ferramentas registradas"></ul>
+      <div class="card" id="toolPanel">
+        <p class="muted">Escolha uma ferramenta.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ REVISOR ═══════════ -->
+  <section class="panel" id="p-review" role="tabpanel" aria-labelledby="t-review" hidden>
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Revisor de formulário</p>
+        <h1>A IA extrai, o código decide</h1>
+        <p class="muted">O modelo só lê o texto e preenche os fatos (opções fechadas). A comparação com os campos é código C#: previsível e testável.</p>
+      </div>
+      <button type="button" class="btn ghost" id="loadExample">Carregar exemplo</button>
+    </div>
+    <div class="review">
+      <div class="card">
+        <h2><label for="rvText">Texto livre (ex.: descrição do ocorrido)</label></h2>
+        <textarea id="rvText" rows="4"></textarea>
+        <h2 class="gap">Campos preenchidos</h2>
+        <table class="fields" aria-label="Campos do formulário">
+          <thead><tr><th>Id</th><th>Rótulo</th><th>Valor</th></tr></thead>
+          <tbody id="rvFields"></tbody>
+        </table>
+        <button type="button" class="btn small ghost" id="rvAddField">+ Campo</button>
+      </div>
+      <div class="card">
+        <h2><label for="rvSheet">Fatos (JSON, o mesmo formato do arquivo de fatos do sistema)</label></h2>
+        <textarea id="rvSheet" rows="14" class="mono" spellcheck="false"></textarea>
+      </div>
+    </div>
+    <div class="actions"><button type="button" class="btn" id="rvRun">Revisar</button><span class="muted" id="rvStatus"></span></div>
+    <div class="grid two" id="rvResult" hidden>
+      <article class="card"><h2>O que a IA extraiu</h2><div class="chips" id="rvExtracted"></div></article>
+      <article class="card"><h2>O que o código apontou</h2><ul class="findings" id="rvFindings"></ul></article>
+    </div>
+  </section>
+
+  <!-- ═══════════ EVALS ═══════════ -->
+  <section class="panel" id="p-evals" role="tabpanel" aria-labelledby="t-evals" hidden>
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Avaliação</p>
+        <h1>A qualidade da IA, rodada a rodada</h1>
+        <p class="muted" id="evFolder"></p>
+      </div>
+    </div>
+    <div id="evCharts" class="grid two"></div>
+    <article class="card">
+      <h2>Rodadas</h2>
+      <div class="table-wrap"><table class="runs"><thead><tr><th>Data</th><th>Tipo</th><th>Modelo</th><th>Nota</th><th>Precisão</th><th>Recall</th><th>Tempo médio</th></tr></thead><tbody id="evRows"></tbody></table></div>
+    </article>
+  </section>
+</main>
+
+<script type="module" src="assets/studio.js"></script>
+</body>
+</html>

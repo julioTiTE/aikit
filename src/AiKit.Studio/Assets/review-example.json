@@ -1,0 +1,84 @@
+{
+  "sheet": {
+    "instructions": "Você lê a descrição de uma ficha FICTÍCIA de notificação de acidente (exemplo do AiKit Studio).",
+    "facts": [
+      {
+        "name": "local",
+        "description": "o LUGAR físico onde aconteceu",
+        "field": "Local",
+        "options": {
+          "casa": [
+            "RESIDÊNCIA"
+          ],
+          "rua": [
+            "VIA PÚBLICA"
+          ],
+          "trabalho": [
+            "LOCAL DE TRABALHO"
+          ],
+          "escola": [
+            "ESCOLA"
+          ]
+        },
+        "says": {
+          "casa": "aconteceu em casa",
+          "rua": "aconteceu na rua",
+          "trabalho": "aconteceu no trabalho",
+          "escola": "aconteceu na escola"
+        }
+      },
+      {
+        "name": "alcool",
+        "description": "o texto diz que a pessoa bebeu álcool",
+        "field": "Alcool",
+        "options": {
+          "sim": [
+            "Sim"
+          ]
+        },
+        "says": {
+          "sim": "a pessoa bebeu"
+        }
+      },
+      {
+        "name": "parte_do_corpo",
+        "description": "a parte do corpo machucada, só se o texto a cita pelo nome",
+        "field": "Lesao",
+        "options": {
+          "cabeca": [
+            "Cabeça"
+          ],
+          "mao": [
+            "Punho e mão"
+          ],
+          "perna": [
+            "Joelho e perna"
+          ]
+        },
+        "says": {
+          "cabeca": "machucou a cabeça",
+          "mao": "machucou a mão",
+          "perna": "machucou a perna"
+        }
+      }
+    ]
+  },
+  "fields": [
+    {
+      "id": "Local",
+      "label": "Local da ocorrência",
+      "value": "VIA PÚBLICA"
+    },
+    {
+      "id": "Alcool",
+      "label": "Uso de álcool",
+      "value": "Não"
+    },
+    {
+      "id": "Lesao",
+      "label": "Local da lesão",
+      "value": "Joelho e perna"
+    }
+  ],
+  "text": "Caiu da escada de casa depois de beber cerveja e bateu a cabeça no degrau."
+}
