@@ -21,45 +21,57 @@ async function api(path, opts = {}) {
   return body;
 }
 
-// ─────────── reator 3D (opcional) ───────────
-// O visual imersivo fica em studio-3d.js (Three.js + GSAP + Lenis via CDN). Se não carregar
-// (intranet sem internet, animações reduzidas), a página funciona igual, rolando normalmente.
-// Preferência: segue o Windows ("Efeitos de animação"), mas o botão do topo ou ?motion=on|off forçam (fica salvo).
+// ─────────── reator (opcional) ───────────
+// A experiência imersiva fica em studio-fx.js: rolagem em órbita (GSAP + Lenis) e um fundo animado que se adapta
+// à máquina: 3D (Three.js/WebGL) com placa de vídeo, ou modo leve (Canvas 2D) sem ela. Tudo vem embutido no
+// pacote, sem CDN. Se nada carregar, a página funciona igual, rolando normalmente.
+// Liga/desliga: segue o Windows ("Efeitos de animação"), mas o botão do topo ou ?motion=on|off forçam (fica salvo).
+// Tipo de fundo: automático; ?render=2d|3d força um, ?render=auto volta ao automático.
 const systemReduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let pref = null;
 try {
-  const q = new URLSearchParams(location.search).get("motion");
+  const qs = new URLSearchParams(location.search);
+  const q = qs.get("motion"), r = qs.get("render");
   if (q === "on" || q === "off") localStorage.setItem("aikit-motion", q);
+  if (r === "2d" || r === "3d") localStorage.setItem("aikit-render", r);
+  if (r === "auto") localStorage.removeItem("aikit-render");
   pref = localStorage.getItem("aikit-motion");
 } catch { /* navegador sem armazenamento */ }
 const reduce = pref === "on" ? false : pref === "off" ? true : systemReduce;
 let fx = null;
 
 const motionBtn = $("#motion");
+const LABELS = { on: "3D: ligado", lite: "Visual: modo leve", loading: "3D: carregando…", off: "3D: desligado" };
 function setMotionLabel(state, why) {
   motionBtn.dataset.state = state;
-  motionBtn.textContent = state === "on" ? "3D: ligado" : state === "loading" ? "3D: carregando…" : "3D: desligado";
+  motionBtn.textContent = LABELS[state];
   motionBtn.title = why;
-  motionBtn.setAttribute("aria-pressed", state === "on");
+  motionBtn.setAttribute("aria-pressed", state === "on" || state === "lite");
 }
 motionBtn.addEventListener("click", () => {
-  try { localStorage.setItem("aikit-motion", motionBtn.dataset.state === "on" ? "off" : "on"); } catch { }
+  const on = motionBtn.dataset.state === "on" || motionBtn.dataset.state === "lite";
+  try { localStorage.setItem("aikit-motion", on ? "off" : "on"); } catch { }
   location.reload();
 });
 
 if (reduce) {
   document.documentElement.classList.add("no-3d");
-  const why = pref === "off" ? "Você desligou o 3D. Clique para ligar." : "Desligado porque o Windows está com \"Efeitos de animação\" desativado. Clique para ligar mesmo assim.";
+  const why = pref === "off" ? "Você desligou as animações. Clique para ligar." : "Desligado porque o Windows está com \"Efeitos de animação\" desativado. Clique para ligar mesmo assim.";
   setMotionLabel("off", why);
   console.info("AiKit Studio: " + why);
 } else {
-  setMotionLabel("loading", "Carregando o 3D…");
-  import("./studio-3d.js")
-    .then((m) => { fx = m.start(); setMotionLabel("on", "3D ligado. Clique para desligar."); })
+  setMotionLabel("loading", "Carregando…");
+  import("./studio-fx.js")
+    .then((m) => m.start({
+      onMode: (mode, why) => setMotionLabel(mode === "3d" ? "on" : "lite",
+        why + (mode === "3d" ? " Clique para desligar." : " As animações continuam; só o fundo é mais simples. Clique para desligar.")),
+    }))
+    .then((api) => { fx = api; })
     .catch((e) => {
       document.documentElement.classList.add("no-3d");
-      setMotionLabel("off", "O 3D não pôde ser ligado: " + e.message);
-      console.warn("AiKit Studio: o 3D não foi carregado:", e);
+      document.documentElement.classList.remove("fx", "fx-lite");
+      setMotionLabel("off", "As animações não puderam ser ligadas: " + e.message);
+      console.warn("AiKit Studio: as animações não foram carregadas:", e);
     });
 }
 

@@ -352,6 +352,12 @@ app.MapAiKitStudio();          // /aikit/studio
   processando e pulsa em alerta se o servidor de IA cair. Three.js + GSAP/ScrollTrigger + Lenis vêm **embutidos no
   pacote** (nada de CDN): funciona em rede corporativa e sem internet. Segue o "Efeitos de animação" do Windows; o
   botão **3D** do topo (ou `?motion=on`) liga mesmo assim. Licenças em `src/AiKit.Studio/THIRD-PARTY-NOTICES.md`.
+- **Modo leve automático (máquina sem placa de vídeo):** a rolagem em órbita (GSAP + Lenis) não depende de GPU e roda
+  sempre; só o fundo se adapta. Se o WebGL não tem aceleração (SwiftShader, llvmpipe, Microsoft Basic Render, máquina
+  virtual), se o 3D cai abaixo de ~24 quadros/s ou se o WebGL não desenha nada, o Studio troca sozinho para o
+  **modo leve**: o mesmo reator, anéis, sinapses e estrelas desenhados em Canvas 2D, sem desfoque de CSS e com
+  qualidade que baixa sozinha se ainda estiver pesado. O botão mostra **"Visual: modo leve"** e, com o mouse em cima,
+  o motivo (também no console). Para testar: `?render=2d` ou `?render=3d` força um modo; `?render=auto` volta ao automático.
 
 ## 5. Roteiro: um piloto por sistema
 

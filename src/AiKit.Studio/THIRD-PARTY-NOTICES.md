@@ -18,4 +18,4 @@ npx esbuild gsap-entry.js --bundle --format=esm --minify --legal-comments=inline
 npx esbuild lenis-entry.js --bundle --format=esm --minify --legal-comments=inline --outfile=Assets/lib-lenis.js
 cp node_modules/three/build/three.module.min.js Assets/lib-three.js
 ```
-Depois, atualize as versões nesta tabela e no topo do `Assets/studio-3d.js`, e suba a `<Version>` do kit.
+Depois, atualize as versões nesta tabela e no topo do `Assets/studio-fx.js` e do `Assets/studio-3d.js`, e suba a `<Version>` do kit.
