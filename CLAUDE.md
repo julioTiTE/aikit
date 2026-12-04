@@ -1,0 +1,36 @@
+# AiKit · instruções para o Claude
+
+Kit de IA em .NET 10 para qualquer sistema ASP.NET Core: assistente com RAG, ferramentas,
+revisor de formulário, servidor MCP e avaliação. É público e genérico: **nenhum dado nem código
+de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema ficam no sistema).
+
+## Estrutura
+- `src/AiKit.Core`: provedores (Ollama, OpenAI-compatível), LGPD (mascaramento), auditoria, OpenTelemetry.
+- `src/AiKit.Rag`: busca híbrida (BM25 + vetor, RRF), sincronização incremental, stores (arquivo, pgvector).
+- `src/AiKit.AspNetCore`: widget do assistente, cache semântico, ferramentas (`IAssistantToolset`),
+  `FormReviewer` (IA juíza) e `FactChecker` ("a IA extrai, o código decide").
+- `src/AiKit.Mcp`: servidor MCP genérico (SDK oficial C#); expõe as mesmas ferramentas do `IAssistantToolset`.
+- `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`) e do revisor (`--revisor`); exemplos públicos em `exemplos/`.
+- `tools/AiKit.Gateway`: proxy com chave por sistema na frente do Ollama.
+- `samples/AiKit.Sample.Api`: exemplo e playground (a tela em `wwwroot` vai virar o AiKit Studio). Ferramentas de exemplo em `SampleTools.cs`.
+- `tests/AiKit.Core.Tests`: xUnit.
+
+## Regras
+- Toda mudança que afete a qualidade da IA passa pelo eval; não aceite piora de F1/acerto sem justificar.
+- Ferramentas expostas são de leitura; ações que alteram dados só com confirmação humana.
+- Nunca registrar argumentos de ferramentas nem perguntas em log (podem ter dado pessoal); auditar só quem, o quê e quanto tempo.
+- Segredos (chaves do MCP/gateway, connection strings) só em variáveis de ambiente ou user-secrets.
+- Comentários e mensagens ao usuário em português do Brasil.
+- Ao mudar pacotes publicados, suba `<Version>` em `Directory.Build.props`.
+
+## Comandos
+```bash
+dotnet build AiKit.slnx
+dotnet test AiKit.slnx
+dotnet run --project samples/AiKit.Sample.Api --launch-profile escritorio   # http://localhost:5280
+dotnet run --project tools/AiKit.Eval -- --root <pasta> --revisor tools/AiKit.Eval/exemplos/revisor/casos.json
+```
+
+## Fluxo de trabalho
+Branch por funcionalidade → PR → CI (`.github/workflows/ci.yml`) verde → revisão do Júlio → merge.
+O eval com modelo (`eval.yml`) roda às segundas, em PR que mexe no revisor e manualmente.

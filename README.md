@@ -1,5 +1,7 @@
 # AiKit: IA plugável para os sistemas ASP.NET / C#
 
+[![CI](https://github.com/julioTiTE/aikit/actions/workflows/ci.yml/badge.svg)](https://github.com/julioTiTE/aikit/actions/workflows/ci.yml) [![Eval](https://github.com/julioTiTE/aikit/actions/workflows/eval.yml/badge.svg)](https://github.com/julioTiTE/aikit/actions/workflows/eval.yml)
+
 Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET, com
 **LGPD, auditoria e troca de fornecedor resolvidas uma vez só**.
 
@@ -292,6 +294,33 @@ Na 0.1.6 (pronto para servidores separados):
   `Authorization: Bearer`, para usar o Ollama atrás de um proxy reverso com autenticação.
 
 ---
+
+## 4.3 Servidor MCP (`AiKit.Mcp`)
+
+As ferramentas que o sistema registra para o assistente viram ferramentas **MCP**: Claude, Copilot,
+Cursor e qualquer cliente MCP passam a usá-las. Escreva a ferramenta uma vez; ela serve ao widget,
+aos agentes e ao MCP.
+
+```csharp
+builder.Services.AddAiKitAssistantTools<MinhasFerramentas>();   // ou AddAiKitAssistantTools(funcoes, gatilhos…)
+builder.Services.AddAiKitMcp(builder.Configuration);
+// …
+app.MapAiKitMcp();                                              // POST /aikit/mcp
+```
+
+```json
+"AiKit": { "Mcp": { "Keys": { }, "Tools": [ ], "AllowLocalhostWithoutKey": false, "MaxConcurrent": 4 } }
+```
+
+- **Chave por cliente** (`Authorization: Bearer <chave>`, mínimo 24 caracteres), comparada em tempo constante.
+  Sem chave configurada, o MCP recusa tudo (ou só aceita a própria máquina, com `AllowLocalhostWithoutKey`).
+  Chaves em variável de ambiente: `AiKit__Mcp__Keys__copilot-julio=...`.
+- `Tools` limita o que é exposto; as ferramentas são anunciadas como **só leitura**.
+- Auditoria: quem chamou, qual ferramenta e o tempo; **nunca os argumentos**.
+- Servidor HTTP sem estado (SDK oficial C# 2.x): escala como qualquer API.
+
+Testar com o exemplo: `dotnet run --project samples/AiKit.Sample.Api --launch-profile escritorio` e, em outro
+terminal, `npx @modelcontextprotocol/inspector` → Streamable HTTP → `http://localhost:5280/aikit/mcp`.
 
 ## 5. Roteiro: um piloto por sistema
 

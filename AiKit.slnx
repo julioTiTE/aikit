@@ -3,6 +3,7 @@
     <Project Path="src/AiKit.Core/AiKit.Core.csproj" />
     <Project Path="src/AiKit.Rag/AiKit.Rag.csproj" />
     <Project Path="src/AiKit.AspNetCore/AiKit.AspNetCore.csproj" />
+    <Project Path="src/AiKit.Mcp/AiKit.Mcp.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj" />
