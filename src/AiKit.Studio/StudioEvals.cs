@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace AiKit.Studio;
 
 /// <summary>Uma rodada de avaliação lida da pasta de resultados do AiKit.Eval.</summary>
-/// <param name="Kind">"revisor" (nota = F1) ou "assistente" (nota = taxa de acerto).</param>
+/// <param name="Kind">"revisor" (nota = F1), "assistente" (nota = taxa de acerto) ou "ferramentas" (nota = acerto do function calling).</param>
 public sealed record EvalRun(
     string Kind, DateTimeOffset Date, string? Model, string? Set, double Score,
     double? Precision, double? Recall, double? MeanMs, int? Total, string File);
@@ -21,6 +21,7 @@ public static class StudioEvals
             var name = Path.GetFileName(file);
             var kind = name.StartsWith("revisor-", StringComparison.OrdinalIgnoreCase) ? "revisor"
                      : name.StartsWith("avaliacao-", StringComparison.OrdinalIgnoreCase) ? "assistente"
+                     : name.StartsWith("ferramentas-", StringComparison.OrdinalIgnoreCase) ? "ferramentas"
                      : null;
             if (kind is null) continue;
 
@@ -51,6 +52,13 @@ public static class StudioEvals
             var casos = Get(root, "casos");
             return new EvalRun(kind, date.Value, model, set,
                 Num(root, "f1") ?? 0, Num(root, "precisao"), Num(root, "recall"), Num(root, "mediaMs"),
+                casos is { ValueKind: JsonValueKind.Array } c ? c.GetArrayLength() : null, file);
+        }
+
+        if (kind == "ferramentas")
+        {
+            var casos = Get(root, "casos");
+            return new EvalRun(kind, date.Value, model, set, Num(root, "acerto") ?? 0, null, null, Num(root, "mediaMs"),
                 casos is { ValueKind: JsonValueKind.Array } c ? c.GetArrayLength() : null, file);
         }
 

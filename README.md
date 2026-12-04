@@ -296,6 +296,23 @@ Na 0.1.6 (pronto para servidores separados):
 
 ---
 
+### Eval de ferramentas (function calling)
+Mede se o modelo escolhe a ferramenta certa, com os argumentos certos, e se **não** chama ferramenta quando a
+pergunta pede explicação. As ferramentas do arquivo viram **dublês**: o modelo vê nome, descrição e parâmetros,
+mas nada é executado. Por isso o eval é seguro mesmo para ferramentas que consultam banco.
+```bash
+dotnet run --project tools/AiKit.Eval -- --root tools/AiKit.Eval/exemplos/ferramentas \
+  --ferramentas tools/AiKit.Eval/exemplos/ferramentas/casos.json
+```
+- **Métricas:**
+  - acerto geral;
+  - escolha da ferramenta;
+  - argumentos (datas e números pelo valor: "10/03/2026" = "2026-03-10");
+  - **chamadas indevidas**, medidas com perguntas pegadinha como "o que é uma UBS?";
+  - esquecidas, tempo médio e p95.
+- **Relatório:** `ferramentas-<data>.md/.json`, que também aparece nos gráficos do Studio.
+- **No CI:** o workflow de eval roda junto com o do revisor, por enquanto só como relatório, até termos a linha de base.
+
 ## 4.3 Servidor MCP (`AiKit.Mcp`)
 
 As ferramentas que o sistema registra para o assistente viram ferramentas **MCP**: Claude, Copilot,
@@ -397,6 +414,8 @@ A folha fica num JSON do sistema, o mesmo para a tela e para o eval:
   ]
 }
 ```
+**Editor no Studio:** na estação Revisor, abra uma folha do sistema (`AiKit:Review:Sheets`) ou o exemplo e edite o JSON. A folha é conferida enquanto você digita, sem chamar a IA. Dá para ver o prompt exato que o modelo vai receber, testar com um texto e baixar o JSON. As respostas descartadas pela validação também aparecem.
+
 O formato antigo do `FactChecker` (`"facts"`) continua aceito. O `FactChecker` agora usa o `AiKit.Extract` por
 baixo, e o texto enviado ao modelo é idêntico (um teste garante isso), então o F1 do eval segue comparável.
 Uma folha com erro de digitação, como um fato inexistente ou uma resposta fora das opções, não carrega, e a mensagem diz o quê.

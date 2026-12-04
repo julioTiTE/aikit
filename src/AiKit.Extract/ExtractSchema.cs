@@ -100,6 +100,29 @@ public sealed class ExtractSchema
     public static ExtractSchema Parse(string json, string? source = null)
     {
         var where = source is null ? "" : $" ({source})";
+        var schema = Read(json, where);
+        var problems = schema.Problems();
+        if (problems.Count > 0)
+            throw new InvalidDataException($"Folha de extração inválida{where}: {string.Join("; ", problems)}");
+        return schema;
+    }
+
+    /// <summary>Para editores: a folha (se o JSON for legível) e a lista do que está errado, sem lançar exceção.</summary>
+    public static (ExtractSchema? Schema, List<string> Problems) Check(string json)
+    {
+        try
+        {
+            var schema = Read(json, "");
+            return (schema, schema.Problems());
+        }
+        catch (InvalidDataException ex)
+        {
+            return (null, new List<string> { ex.InnerException?.Message ?? ex.Message });
+        }
+    }
+
+    private static ExtractSchema Read(string json, string where)
+    {
         ExtractSchema schema;
         try
         {
@@ -121,10 +144,6 @@ public sealed class ExtractSchema
         {
             throw new InvalidDataException($"Folha de extração inválida{where}: {ex.Message}", ex);
         }
-
-        var problems = schema.Problems();
-        if (problems.Count > 0)
-            throw new InvalidDataException($"Folha de extração inválida{where}: {string.Join("; ", problems)}");
         return schema;
     }
 
