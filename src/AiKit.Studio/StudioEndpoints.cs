@@ -51,7 +51,13 @@ public static class StudioEndpoints
 
         // ---------------- tela (embutida no pacote) ----------------
         group.MapGet("/", (HttpContext http) => Page(http.Request.PathBase + prefix + "/"));
-        group.MapGet("/assets/{file}", (string file) => Asset(file));
+        group.MapGet("/assets/{file}", (string file, HttpContext http) =>
+        {
+            // As bibliotecas embutidas (lib-*) são grandes e só mudam com a versão do pacote: o navegador guarda por 1 dia
+            if (file.StartsWith("lib-", StringComparison.Ordinal))
+                http.Response.Headers.CacheControl = "public, max-age=86400";
+            return Asset(file);
+        });
 
         // ---------------- API ----------------
         group.MapGet("/api/info", Info);
