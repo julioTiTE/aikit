@@ -322,6 +322,31 @@ app.MapAiKitMcp();                                              // POST /aikit/m
 Testar com o exemplo: `dotnet run --project samples/AiKit.Sample.Api --launch-profile escritorio` e, em outro
 terminal, `npx @modelcontextprotocol/inspector` → Streamable HTTP → `http://localhost:5280/aikit/mcp`.
 
+## 4.4 AiKit Studio (`AiKit.Studio`)
+
+O painel de quem administra e melhora a IA, embutido no próprio sistema (como o widget):
+
+```csharp
+builder.Services.AddAiKitStudio(builder.Configuration);
+app.MapAiKitStudio();          // /aikit/studio
+```
+
+```json
+"AiKit": { "Studio": { "SystemName": "Meu sistema", "Policy": "Administrador", "EvalResultsFolder": "avaliacao/resultados" } }
+```
+
+| Aba | O que mostra |
+|---|---|
+| Visão geral | Servidor de IA no ar (e se o modelo configurado está instalado), modelos, LGPD, módulos ligados, status do assistente, 👍/👎 e os últimos 👎 |
+| Ferramentas | As ferramentas registradas (as mesmas do MCP), com formulário para rodar cada uma e ver resultado e tempo |
+| Revisor | "A IA extrai, o código decide" ao vivo: fatos em JSON, campos e texto → o que foi extraído e o que o código apontou |
+| Evals | Gráfico e tabela das rodadas do AiKit.Eval (F1 do revisor, acerto do assistente) |
+
+- **Acesso:** com `Policy`, exige a política de autorização do sistema; sem `Policy`, só abre na própria máquina (localhost).
+- Rodar ferramentas pelo Studio é auditado (quem, qual, tempo), sem os argumentos.
+- Tudo é opcional: cada aba mostra o que o sistema registrou.
+- No exemplo: `http://localhost:5280/aikit/studio/`.
+
 ## 5. Roteiro: um piloto por sistema
 
 | # | Sistema | Funcionalidade | Usa do kit | Risco LGPD |
