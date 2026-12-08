@@ -405,8 +405,8 @@ public class AgentesAtividadeTests
         var acao = AgentAction.Create((string ficha) => "ok", "agendar_retorno", "Agenda.");
         var options = Options.Create(new AgentOptions());
         var chamada = new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("c", "agendar_retorno", new Dictionary<string, object?> { ["ficha"] = "F-001" })]));
-        var texto = new ChatResponse(new ChatMessage(ChatRole.Assistant, "Proposta pronta."));
-        var runner = new AgentRunner(new FunctionInvokingChatClient(new Roteiro(chamada, texto, chamada, texto)), new InMemoryApprovalStore(),
+        // a ação encerra o laço ao virar proposta: o modelo falso só precisa pedir a ação a cada execução
+        var runner = new AgentRunner(new FunctionInvokingChatClient(new Roteiro(chamada)), new InMemoryApprovalStore(),
             new SemanticRouter(options, NullLogger<SemanticRouter>.Instance), options, [], [new Acoes(acao)],
             NullLogger<AgentRunner>.Instance, new Relogio(T0), atividade);
 
