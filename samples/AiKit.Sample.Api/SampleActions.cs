@@ -17,7 +17,12 @@ public static class SampleActions
     [
         AgentAction.Create(AgendarRetorno, "agendar_retorno",
             "Agenda o retorno de uma ficha (código fictício, ex.: F-001) numa unidade de saúde, na data informada.",
-            a => $"Agendar retorno da ficha {a["ficha"]} na {a["unidade"]} em {Data(a["data"])}"),
+            a => $"Agendar retorno da ficha {a["ficha"]} na {a["unidade"]} em {Data(a["data"])}",
+            // Conferido ANTES de virar proposta: ficha e unidade precisam ter sido ditas pelo operador
+            // (ou vindas de uma consulta), a data não pode ter passado e a unidade tem de existir.
+            grounded: ["ficha", "unidade"],
+            futureDates: ["data"],
+            validate: a => UnidadeExiste(a["unidade"]) ? null : $"a unidade \"{a["unidade"]}\" não existe (consulte as unidades da região)"),
     ];
 
     /// <summary>Consulta (leitura): entra junto com as outras ferramentas do kit.</summary>
@@ -40,6 +45,9 @@ public static class SampleActions
         Agenda.IsEmpty
             ? new { retornos = Array.Empty<object>(), aviso = "Nenhum retorno agendado ainda." }
             : (object)new { retornos = Agenda.Select(r => new { r.Ficha, r.Unidade, r.Data }).ToArray() };
+
+    private static bool UnidadeExiste(string nome) =>
+        SampleTools.Unidades.Values.SelectMany(u => u).Any(u => string.Equals(u, nome.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private static string Data(string iso) => DateOnly.TryParse(iso, out var d) ? d.ToString("dd/MM/yyyy") : iso;
 }

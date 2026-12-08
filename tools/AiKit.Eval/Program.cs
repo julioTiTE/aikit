@@ -32,6 +32,7 @@
 //   --busca <vetor|hibrida> troca o modo de busca só nesta rodada (padrão do AiKit 0.1.4: hibrida)
 //   --revisor <arquivo>     avalia o REVISOR de ficha (precisão, recall, F1, falso alarme, tempo) em vez do assistente
 //   --ferramentas <arquivo> avalia o FUNCTION CALLING (ferramenta certa, argumentos, chamadas indevidas, tempo)
+//   --agentes <arquivo>     avalia o AGENTE (propõe certo, pergunta quando falta informação, não inventa argumentos)
 
 using System.Diagnostics;
 using System.Globalization;
@@ -59,7 +60,7 @@ if (opts.Embeddings is not null && opts.Base is null)
     return 2;
 }
 
-var perguntasPath = Path.GetFullPath(opts.Revisor ?? opts.Ferramentas ?? opts.Perguntas);
+var perguntasPath = Path.GetFullPath(opts.Revisor ?? opts.Ferramentas ?? opts.Agentes ?? opts.Perguntas);
 var saida = Path.GetFullPath(opts.Saida ?? Path.Combine(Path.GetDirectoryName(perguntasPath)!, "resultados"));
 Directory.SetCurrentDirectory(opts.Root);
 
@@ -102,6 +103,10 @@ if (opts.Revisor is not null)
 // Modo ferramentas: avalia a escolha de ferramenta (function calling) com ferramentas dublê
 if (opts.Ferramentas is not null)
     return await AvaliacaoFerramentas.RodarAsync(perguntasPath, saida, opts.So, opts.Min, config["AiKit:Chat:Model"], sp);
+
+// Modo agentes: roda o AgentRunner com consultas e ações dublê (nada é executado)
+if (opts.Agentes is not null)
+    return await AvaliacaoAgentes.RodarAsync(perguntasPath, saida, opts.So, opts.Min, config["AiKit:Chat:Model"], sp);
 
 var rag = sp.GetRequiredService<RagService>();
 var store = sp.GetRequiredService<IVectorStore>();
@@ -298,6 +303,7 @@ sealed class Argumentos
     public string? Busca { get; private set; }
     public string? Revisor { get; private set; }
     public string? Ferramentas { get; private set; }
+    public string? Agentes { get; private set; }
 
     public static Argumentos? Ler(string[] args)
     {
@@ -314,6 +320,7 @@ sealed class Argumentos
                     case "--perguntas": a.Perguntas = Valor(); break;
                     case "--revisor": a.Revisor = Valor(); break;
                     case "--ferramentas": a.Ferramentas = Valor(); break;
+                    case "--agentes": a.Agentes = Valor(); break;
                     case "--saida": a.Saida = Valor(); break;
                     case "--modelo": a.Modelo = Valor(); break;
                     case "--temperatura": a.Temperatura = double.Parse(Valor().Replace(',', '.'), CultureInfo.InvariantCulture); break;
@@ -345,7 +352,7 @@ sealed class Argumentos
                     default: throw new ArgumentException($"opção desconhecida: {args[i]}");
                 }
             }
-            if (string.IsNullOrWhiteSpace(a.Perguntas) && a.Revisor is null && a.Ferramentas is null) throw new ArgumentException("informe --perguntas <arquivo.json> (assistente), --revisor <arquivo.json> (revisor de ficha) ou --ferramentas <arquivo.json> (function calling)");
+            if (string.IsNullOrWhiteSpace(a.Perguntas) && a.Revisor is null && a.Ferramentas is null && a.Agentes is null) throw new ArgumentException("informe --perguntas <arquivo.json> (assistente), --revisor <arquivo.json> (revisor de ficha) --ferramentas <arquivo.json> (function calling) ou --agentes <arquivo.json> (agente)");
             if (!Directory.Exists(a.Root)) throw new ArgumentException($"pasta --root não existe: {a.Root}");
             return a;
         }

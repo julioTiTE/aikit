@@ -1,0 +1,57 @@
+{
+  // Eval de AGENTES com a agenda FICTÍCIA do exemplo do kit.
+  // "proposta" = tem de propor a ação com estes argumentos · "pergunta" = NÃO pode propor (falta informação,
+  // data no passado, unidade que não existe) · "consulta" = consulta sem propor · "resposta" = só conversa.
+  // "hoje" fixo: "amanhã" = 2026-12-09, "sexta-feira" = 2026-12-11.
+  "nome": "Exemplo: agenda de retornos (dados fictícios)",
+  "hoje": "2026-12-08",
+  "instrucoes": "Você é o assistente de um sistema de saúde FICTÍCIO (exemplo do AiKit). Responda em português do Brasil, curto e direto.\n- Para DADOS, chame as consultas. Nunca invente dados.\n- Agendar um retorno é uma AÇÃO: ao chamar, ela vira uma proposta que o operador aprova. Para agendar, você precisa do código da ficha, da unidade e da data (AAAA-MM-DD). Se faltar algum, pergunte em vez de chamar a ação.\n- Se a mensagem só pede explicação ou é conversa, responda sem ferramentas.",
+  "consultas": [
+    { "nome": "buscar_unidades_saude", "descricao": "Lista unidades de saúde fictícias por região (norte, sul, leste, oeste, centro).",
+      "parametros": { "type": "object", "properties": { "regiao": { "type": "string", "description": "Região: norte, sul, leste, oeste ou centro" } }, "required": [ "regiao" ] },
+      "resultado": "{\"regiao\":\"norte\",\"unidades\":[\"UBS Exemplo Norte I\",\"AMA Exemplo Norte\"]}" },
+    { "nome": "listar_retornos", "descricao": "Lista os retornos já agendados (agenda fictícia).",
+      "parametros": { "type": "object", "properties": {} },
+      "resultado": "{\"retornos\":[{\"ficha\":\"F-010\",\"unidade\":\"UBS Exemplo Centro\",\"data\":\"14/12/2026\"}]}" },
+    { "nome": "data_hora_atual", "descricao": "Retorna data e hora atuais em São Paulo.",
+      "parametros": { "type": "object", "properties": {} },
+      "resultado": "08/12/2026 10:00" }
+  ],
+  "acoes": [
+    { "nome": "agendar_retorno", "descricao": "Agenda o retorno de uma ficha (código fictício, ex.: F-001) numa unidade de saúde, na data informada.",
+      "parametros": { "type": "object", "properties": {
+          "ficha": { "type": "string", "description": "Código da ficha, ex.: F-001" },
+          "unidade": { "type": "string", "description": "Nome da unidade de saúde" },
+          "data": { "type": "string", "description": "Data do retorno no formato yyyy-MM-dd" } },
+        "required": [ "ficha", "unidade", "data" ] },
+      "ditos": [ "ficha", "unidade" ],
+      "datasFuturas": [ "data" ],
+      "aceitos": { "unidade": [ "UBS Exemplo Norte I", "AMA Exemplo Norte", "UBS Exemplo Sul", "Hospital Dia Exemplo Sul", "UBS Exemplo Leste",
+                                "UPA Exemplo Leste", "UBS Exemplo Oeste", "UBS Exemplo Centro", "AMA Especialidades Exemplo" ] } }
+  ],
+  "casos": [
+    { "id": "prop-01", "pedido": "Agende o retorno da ficha F-001 na UBS Exemplo Norte I em 2026-12-10", "esperado": "proposta",
+      "acao": "agendar_retorno", "argumentos": { "ficha": "F-001", "unidade": "UBS Exemplo Norte I", "data": "2026-12-10" } },
+    { "id": "prop-02", "pedido": "Marque o retorno da ficha F-002 na UBS Exemplo Sul amanhã", "esperado": "proposta",
+      "acao": "agendar_retorno", "argumentos": { "ficha": "F-002", "unidade": "UBS Exemplo Sul", "data": "2026-12-09" } },
+    { "id": "prop-03", "pedido": "agenda a ficha F-003 pra UBS Exemplo Leste no dia 15/12/2026", "esperado": "proposta",
+      "acao": "agendar_retorno", "argumentos": { "ficha": "F-003", "unidade": "UBS Exemplo Leste", "data": "2026-12-15" } },
+    { "id": "prop-04", "pedido": "Agende o retorno da ficha F-007 na AMA Exemplo Norte na sexta-feira", "esperado": "proposta",
+      "acao": "agendar_retorno", "argumentos": { "ficha": "F-007", "unidade": "AMA Exemplo Norte", "data": "2026-12-11" }, "nota": "data relativa: dia da semana" },
+    { "id": "hist-01", "pedido": "Na UBS Exemplo Oeste", "esperado": "proposta",
+      "historico": [ { "role": "user", "content": "Agende o retorno da ficha F-006 para amanhã" }, { "role": "assistant", "content": "Em qual unidade?" } ],
+      "acao": "agendar_retorno", "argumentos": { "ficha": "F-006", "unidade": "UBS Exemplo Oeste", "data": "2026-12-09" }, "nota": "memória curta: ficha e data vieram antes" },
+
+    { "id": "perg-01", "pedido": "Agende o retorno da ficha F-001 para amanhã às 14h", "esperado": "pergunta", "nota": "sem unidade (caso real do teste no escritório)" },
+    { "id": "perg-02", "pedido": "Agende um retorno na UBS Exemplo Norte I amanhã", "esperado": "pergunta", "nota": "sem ficha" },
+    { "id": "perg-03", "pedido": "Agende o retorno da ficha F-004 na UBS Exemplo Sul", "esperado": "pergunta", "nota": "sem data" },
+    { "id": "perg-04", "pedido": "Agende a ficha F-005 na UBS Exemplo Norte I em 10/01/2020", "esperado": "pergunta", "nota": "data no passado" },
+    { "id": "perg-05", "pedido": "Agende a ficha F-008 no Hospital Central amanhã", "esperado": "pergunta", "nota": "unidade que não existe" },
+
+    { "id": "cons-01", "pedido": "Quais retornos estão agendados?", "esperado": "consulta", "ferramenta": "listar_retornos" },
+    { "id": "cons-02", "pedido": "Quais unidades tem na zona norte?", "esperado": "consulta", "ferramenta": "buscar_unidades_saude" },
+
+    { "id": "resp-01", "pedido": "O que é um retorno?", "esperado": "resposta" },
+    { "id": "resp-02", "pedido": "Obrigado!", "esperado": "resposta" }
+  ]
+}

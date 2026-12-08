@@ -168,3 +168,163 @@ public class AgentesTests
         Assert.Null(store.Take("id1", "ana", agora));
     }
 }
+
+/// <summary>Conferência dos argumentos antes de virar proposta (o caso real: "amanhã às 14h" virou unidade inventada e data de 2023).</summary>
+public class AgentesConferenciaTests
+{
+    private sealed class Roteiro(params ChatResponse[] respostas) : IChatClient
+    {
+        private int _n;
+        public string Sistema { get; private set; } = "";
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Sistema = messages.First().Text;
+            var r = respostas[Math.Min(_n++, respostas.Length - 1)];
+            return Task.FromResult(r);
+        }
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+
+    private static ChatResponse Chama(string ferramenta, Dictionary<string, object?> args) =>
+        new(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("c" + ferramenta, ferramenta, args)]));
+    private static ChatResponse Diz(string texto) => new(new ChatMessage(ChatRole.Assistant, texto));
+
+    private sealed class Relogio(DateTimeOffset agora) : TimeProvider { public override DateTimeOffset GetUtcNow() => agora; }
+    private sealed class Acoes(params AgentAction[] a) : IAgentActionSet { public IEnumerable<AgentAction> Actions => a; }
+    private sealed class Consultas(params AIFunction[] f) : IAssistantToolset { public bool Handles(string q) => true; public IEnumerable<AIFunction> CreateTools() => f; }
+
+    private static readonly List<string> Feitos = [];
+    private static string Agendar(string ficha, string unidade, string data) { Feitos.Add(ficha); return "ok"; }
+
+    // hoje = 08/12/2026 em São Paulo
+    private static (AgentRunner, Roteiro) Criar(params ChatResponse[] roteiro)
+    {
+        var acao = AgentAction.Create(Agendar, "agendar_retorno", "Agenda o retorno.",
+            grounded: ["ficha", "unidade"], futureDates: ["data"],
+            validate: a => a["unidade"].StartsWith("UBS") ? null : "a unidade não existe");
+        var unidades = AIFunctionFactory.Create(() => "{\"unidades\":[\"UBS Exemplo Norte I\"]}", "buscar_unidades_saude", "Lista unidades.");
+        var modelo = new Roteiro(roteiro);
+        var options = Options.Create(new AgentOptions());
+        var runner = new AgentRunner(new FunctionInvokingChatClient(modelo), new InMemoryApprovalStore(),
+            new SemanticRouter(options, NullLogger<SemanticRouter>.Instance), options,
+            [new Consultas(unidades)], [new Acoes(acao)], NullLogger<AgentRunner>.Instance,
+            new Relogio(new DateTimeOffset(2026, 12, 8, 13, 0, 0, TimeSpan.Zero)));
+        return (runner, modelo);
+    }
+
+    private static Dictionary<string, object?> Args(string ficha, string unidade, string data) =>
+        new() { ["ficha"] = ficha, ["unidade"] = unidade, ["data"] = data };
+
+    [Fact]
+    public async Task Unidade_inventada_e_data_velha_nao_viram_proposta_e_o_agente_pergunta()
+    {
+        // exatamente o que o qwen2.5:3b fez no teste do escritório
+        var (runner, _) = Criar(Chama("agendar_retorno", Args("F-001", "Centro de Saúde fictício", "2023-11-15")), Diz("Agendado!"));
+        var r = await runner.RunAsync("Agende o retorno da ficha F-001 para amanhã às 14h", "ana");
+
+        Assert.Empty(r.Proposals);
+        Assert.Contains(r.Steps, s => s.Kind == "barrada");
+        Assert.Contains("unidade não foi informado(a) por você", r.Text);
+        Assert.Contains("15/11/2023 já passou", r.Text);
+        Assert.Empty(runner.Pending("ana"));
+    }
+
+    [Fact]
+    public async Task Data_que_ninguem_disse_e_barrada()
+    {
+        var (runner, _) = Criar(Chama("agendar_retorno", Args("F-004", "UBS Exemplo Sul", "2026-12-20")));
+        var r = await runner.RunAsync("Agende o retorno da ficha F-004 na UBS Exemplo Sul", "ana");
+        Assert.Empty(r.Proposals);
+        Assert.Contains("faltou informar data", r.Text);
+    }
+
+    [Fact]
+    public async Task Tudo_dito_e_futuro_vira_proposta_e_o_agente_sabe_a_data_de_hoje()
+    {
+        var (runner, modelo) = Criar(Chama("agendar_retorno", Args("F-002", "UBS Exemplo Sul", "2026-12-09")));
+        var r = await runner.RunAsync("Marque o retorno da ficha F-002 na UBS Exemplo Sul amanhã", "ana");
+        Assert.Single(r.Proposals);
+        Assert.Contains("08/12/2026", modelo.Sistema);
+        Assert.Contains("2026-12-08", modelo.Sistema);
+        Assert.Contains("sexta-feira = 2026-12-11", modelo.Sistema);   // o código calcula a semana; o modelo não conta
+        Assert.Contains("amanhã, quarta-feira = 2026-12-09", modelo.Sistema);
+    }
+
+    [Fact]
+    public async Task Valor_que_veio_de_uma_consulta_vale_como_dito()
+    {
+        var (runner, _) = Criar(
+            Chama("buscar_unidades_saude", new Dictionary<string, object?>()),
+            Chama("agendar_retorno", Args("F-009", "UBS Exemplo Norte I", "2026-12-09")));
+        var r = await runner.RunAsync("Agende a ficha F-009 amanhã na primeira unidade da zona norte", "ana");
+        Assert.Single(r.Proposals);
+        Assert.Contains(r.Steps, s => s.Kind == "consulta" && s.Name == "buscar_unidades_saude");
+    }
+
+    [Fact]
+    public async Task Validacao_do_sistema_tambem_barra()
+    {
+        var (runner, _) = Criar(Chama("agendar_retorno", Args("F-008", "Hospital Central", "2026-12-09")));
+        var r = await runner.RunAsync("Agende a ficha F-008 no Hospital Central amanhã", "ana");
+        Assert.Empty(r.Proposals);
+        Assert.Contains("a unidade não existe", r.Text);
+    }
+
+    [Theory]
+    [InlineData("para amanhã às 14h", true)]
+    [InlineData("na sexta-feira", true)]
+    [InlineData("no dia 15", true)]
+    [InlineData("em 10/12", true)]
+    [InlineData("em 2026-12-10", true)]
+    [InlineData("na UBS Exemplo Sul", false)]
+    public void Reconhece_quando_uma_data_foi_dita(string texto, bool esperado) =>
+        Assert.Equal(esperado, AgentAction.SaysADate(texto));
+}
+
+public class EvalAgentesTests
+{
+    private static AiKit.Eval.CasoAgente Caso(string esperado, string? acao = null, params (string K, string V)[] args) => new()
+    {
+        Id = "c", Pedido = "p", Esperado = esperado, Acao = acao, Argumentos = args.ToDictionary(a => a.K, a => a.V),
+    };
+
+    private static PendingAction Proposta(params (string K, string V)[] args) =>
+        new("id", "agendar_retorno", "x", args.ToDictionary(a => a.K, a => JsonSerializer.SerializeToElement(a.V)), "eval", DateTimeOffset.Now, DateTimeOffset.Now.AddMinutes(5));
+
+    private static AgentReply Reply(params AgentStep[] steps) => new("ok", null, null, [], steps, 10);
+
+    [Fact]
+    public void Proposta_certa_com_data_em_outro_formato_acerta()
+    {
+        var r = AiKit.Eval.AvaliacaoAgentes.Julgar(Caso("proposta", "agendar_retorno", ("data", "2026-12-09"), ("unidade", "UBS Exemplo Sul")),
+            Reply(), Proposta(("data", "09/12/2026"), ("unidade", "UBS Exemplo Sul")), 10, null);
+        Assert.True(r.Acertou);
+    }
+
+    [Fact]
+    public void Propor_quando_devia_perguntar_e_erro_e_barrar_e_acerto()
+    {
+        Assert.False(AiKit.Eval.AvaliacaoAgentes.Julgar(Caso("pergunta"), Reply(), Proposta(), 10, null).Acertou);
+        var barrada = AiKit.Eval.AvaliacaoAgentes.Julgar(Caso("pergunta"), Reply(new AgentStep("barrada", "agendar_retorno", 0, false)), null, 10, null);
+        Assert.True(barrada.Acertou);
+        Assert.Equal("perguntou (ação barrada)", barrada.Obtido);
+    }
+
+    [Fact]
+    public void Resumo_conta_indevidas_e_barradas()
+    {
+        var rs = new List<AiKit.Eval.ResultadoAgente>
+        {
+            AiKit.Eval.AvaliacaoAgentes.Julgar(Caso("proposta", "agendar_retorno", ("unidade", "UBS Exemplo Sul")), Reply(), Proposta(("unidade", "UBS Exemplo Sul")), 100, null),
+            AiKit.Eval.AvaliacaoAgentes.Julgar(Caso("pergunta"), Reply(), Proposta(), 200, null),
+            AiKit.Eval.AvaliacaoAgentes.Julgar(Caso("pergunta"), Reply(new AgentStep("barrada", "agendar_retorno", 0, false)), null, 300, null),
+        };
+        var s = AiKit.Eval.AvaliacaoAgentes.Resumir("x", "m", new DateOnly(2026, 12, 8), rs);
+        Assert.Equal(2.0 / 3, s.Acerto, 3);
+        Assert.Equal(1, s.PropostasCertas);
+        Assert.Equal(1, s.PropostasIndevidas);
+        Assert.Equal(1, s.Barradas);
+    }
+}

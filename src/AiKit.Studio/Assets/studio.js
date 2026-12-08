@@ -392,7 +392,7 @@ async function loadEvals() {
   decode($("#rdScore"), lastRun ? pct(lastRun.score) : "—");
   const charts = $("#evCharts");
   charts.replaceChildren();
-  for (const [kind, title] of [["revisor", "Revisor · F1"], ["assistente", "Assistente · taxa de acerto"], ["ferramentas", "Ferramentas · acerto do function calling"]]) {
+  for (const [kind, title] of [["revisor", "Revisor · F1"], ["assistente", "Assistente · taxa de acerto"], ["ferramentas", "Ferramentas · acerto do function calling"], ["agentes", "Agentes · acerto (propõe certo, pergunta quando falta)"]]) {
     const runs = r.runs.filter((x) => x.kind === kind);
     if (runs.length) charts.append(chart(title, runs));
   }
