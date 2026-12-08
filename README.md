@@ -462,6 +462,19 @@ app.MapAiKitAgents();                                          // /aikit/agente
   - guarda os argumentos exatos que o operador viu.
 
   Só `POST /approve/{id}` executa a ação. O texto do agente nunca diz "feito" antes da aprovação.
+- **Conferência antes de propor.** Modelos pequenos "completam" o que falta. No teste do escritório, o qwen2.5:3b inventou uma unidade e uma data de 2023 para "amanhã às 14h". Por isso, os argumentos de uma ação são conferidos **antes** de virar proposta:
+  ```csharp
+  AgentAction.Create(AgendarRetorno, "agendar_retorno", "Agenda o retorno.", describe,
+      grounded: ["ficha", "unidade"],     // precisam ter sido DITOS pelo operador (ou vindos de uma consulta)
+      futureDates: ["data"],              // data dita de algum jeito ("amanhã", "sexta", "10/12") e não no passado
+      validate: a => Existe(a["unidade"]) ? null : "a unidade não existe");
+  ```
+  Os parâmetros obrigatórios do JSON Schema também são conferidos. O texto da IA não conta como "dito". Se algo falha, não há proposta: o agente responde "Antes de propor…, preciso que você confirme: …".
+- **Data de hoje:** o agente sabe a data de hoje (`TimeZone`, padrão São Paulo), então "amanhã" e "sexta-feira" viram a data certa.
+- **Eval de agentes** (`--agentes`): roda o `AgentRunner` de verdade, com consultas e ações dublê e um "hoje" fixo.
+  - **O que mede:** se o agente propõe certo, se **pergunta** quando falta informação (sem unidade, sem ficha, sem data, data no passado, unidade inexistente), se consulta e se fica quieto na conversa.
+  - **Métricas:** acerto, propostas indevidas, argumentos errados, ações barradas e tempo.
+  - **Exemplo público:** `tools/AiKit.Eval/exemplos/agentes/casos.json`.
 - **Roteador semântico** (`Routes`): escolhe o especialista pela similaridade do pedido com os exemplos de cada rota (embeddings + cosseno). Não usa LLM, então é rápido em CPU.
   - Cada rota tem a própria instrução e a lista de ferramentas permitidas.
   - Abaixo do limiar (`RouterThreshold`), ou com empate (`RouterMargin`), o pedido vai ao agente geral.

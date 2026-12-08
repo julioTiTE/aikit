@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using AiKit.AspNetCore;
 using Microsoft.Extensions.AI;
@@ -49,6 +51,15 @@ public sealed class AgentRunner(
         var proposals = new ConcurrentQueue<PendingAction>();
         message = message.Trim();
         if (message.Length > o.MaxMessageLength) message = message[..o.MaxMessageLength];
+        var now = Local(o);
+        var today = DateOnly.FromDateTime(now.DateTime);
+
+        // O que o OPERADOR disse (mensagens dele) + o que as consultas devolverem: é contra isto que os
+        // argumentos das ações são conferidos. O texto da IA não entra (ela poderia "confirmar" o que inventou).
+        var run = new RunContext(today);
+        foreach (var turn in (history ?? []).Where(t => !string.Equals(t.Role, "assistant", StringComparison.OrdinalIgnoreCase)))
+            run.Heard(turn.Content);
+        run.Heard(message);
 
         // 1) Especialista (sem LLM: embeddings)
         var sw = Stopwatch.StartNew();
@@ -60,11 +71,16 @@ public sealed class AgentRunner(
         // 2) Ferramentas: leitura executa (com trilha); ação só propõe
         var tools = new List<AITool>();
         foreach (var f in toolsets.SelectMany(t => t.CreateTools()).Where(f => Allowed(f.Name)).GroupBy(f => f.Name).Select(g => g.First()))
-            tools.Add(new TracedTool(f, steps));
+            tools.Add(new TracedTool(f, steps, run));
         foreach (var a in Actions.Where(a => Allowed(a.Name)))
-            tools.Add(new ProposingAction(a, user, TimeSpan.FromMinutes(o.ApprovalMinutes), _clock, approvals, proposals, steps));
+            tools.Add(new ProposingAction(a, user, TimeSpan.FromMinutes(o.ApprovalMinutes), _clock, approvals, proposals, steps, run));
 
         var instructions = route?.Route.Instructions is { Length: > 0 } extra ? o.Instructions + "\n\n" + extra : o.Instructions;
+        // Sem a data de hoje, "amanhã" vira qualquer data (o modelo não tem relógio)
+        var br = CultureInfo.GetCultureInfo("pt-BR");
+        instructions += $"\n\nHoje é {now.ToString("dddd", br)}, {now:dd/MM/yyyy} (AAAA-MM-DD: {now:yyyy-MM-dd}). " +
+                        "Converta datas relativas (amanhã, sexta-feira, semana que vem) para AAAA-MM-DD a partir de hoje. " +
+                        "Nos argumentos das ações, use só o que o operador disse ou o que uma consulta devolveu; se faltar algo, pergunte.";
         var messages = new List<ChatMessage> { new(ChatRole.System, instructions) };
         foreach (var turn in (history ?? []).TakeLast(Math.Max(0, o.HistoryTurns)))
             messages.Add(new ChatMessage(string.Equals(turn.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? ChatRole.Assistant : ChatRole.User,
@@ -80,6 +96,9 @@ public sealed class AgentRunner(
 
         var proposed = proposals.ToList();
         var text = response.Text?.Trim() ?? "";
+        // Ação barrada pela conferência (faltou informação, valor inventado, data no passado): o agente pergunta
+        if (proposed.Count == 0 && run.Blocked is { } blocked)
+            text = $"Antes de propor {blocked.Action.Replace('_', ' ')}, preciso que você confirme: {string.Join("; ", blocked.Problems)}.";
         // Com proposta, o texto não pode dar a entender que já foi feito (modelos pequenos às vezes "comemoram")
         if (proposed.Count > 0 && (text.Length == 0 || !text.Contains("aprov", StringComparison.OrdinalIgnoreCase)))
             text = "Preparei a ação abaixo. Ela só acontece se você aprovar.";
@@ -90,6 +109,27 @@ public sealed class AgentRunner(
             user, route?.Route.Name ?? "geral", steps.Count, proposed.Count, total.ElapsedMilliseconds);
 
         return new AgentReply(text, route?.Route.Name, route?.Score, proposed.Select(PendingActionView.From).ToList(), steps.ToList(), total.ElapsedMilliseconds);
+    }
+
+    private DateTimeOffset Local(AgentOptions o)
+    {
+        var utc = _clock.GetUtcNow();
+        try { return TimeZoneInfo.ConvertTime(utc, TimeZoneInfo.FindSystemTimeZoneById(o.TimeZone)); }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { return utc; }
+    }
+
+    /// <summary>O que foi dito e consultado nesta execução, e a última ação barrada.</summary>
+    private sealed class RunContext(DateOnly today)
+    {
+        private readonly StringBuilder _said = new();
+        private readonly object _lock = new();
+        public DateOnly Today { get; } = today;
+        public (string Action, List<string> Problems)? Blocked { get; private set; }
+        public int BlockedCount { get; private set; }
+
+        public void Heard(string? text) { if (!string.IsNullOrWhiteSpace(text)) lock (_lock) _said.AppendLine(text); }
+        public string Said { get { lock (_lock) return _said.ToString(); } }
+        public void Block(string action, List<string> problems) { lock (_lock) { Blocked = (action, problems); BlockedCount++; } }
     }
 
     public IReadOnlyList<PendingActionView> Pending(string user) =>
@@ -126,7 +166,7 @@ public sealed class AgentRunner(
     }
 
     /// <summary>Ferramenta de leitura: executa e anota o passo (nome e tempo, nunca os argumentos).</summary>
-    private sealed class TracedTool(AIFunction inner, ConcurrentQueue<AgentStep> steps) : AIFunction
+    private sealed class TracedTool(AIFunction inner, ConcurrentQueue<AgentStep> steps, RunContext run) : AIFunction
     {
         public override string Name => inner.Name;
         public override string Description => inner.Description;
@@ -139,6 +179,7 @@ public sealed class AgentRunner(
             try
             {
                 var result = await inner.InvokeAsync(arguments, cancellationToken);
+                run.Heard(AssistantTools.ResultText(result));   // o que a consulta trouxe pode virar argumento de uma ação
                 steps.Enqueue(new AgentStep("consulta", Name, sw.ElapsedMilliseconds, true));
                 return result;
             }
@@ -153,7 +194,7 @@ public sealed class AgentRunner(
     /// <summary>Ação: em vez de executar, guarda a proposta e encerra o ciclo (o modelo não "finge" que fez).</summary>
     private sealed class ProposingAction(
         AgentAction action, string user, TimeSpan ttl, TimeProvider clock, IApprovalStore store,
-        ConcurrentQueue<PendingAction> proposals, ConcurrentQueue<AgentStep> steps) : AIFunction
+        ConcurrentQueue<PendingAction> proposals, ConcurrentQueue<AgentStep> steps, RunContext run) : AIFunction
     {
         public override string Name => action.Name;
         public override string Description => action.Function.Description + " (AÇÃO: chamar só PROPÕE; o operador precisa aprovar antes de acontecer.)";
@@ -163,6 +204,18 @@ public sealed class AgentRunner(
         protected override ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
         {
             var args = arguments.ToDictionary(kv => kv.Key, kv => kv.Value is JsonElement j ? j.Clone() : JsonSerializer.SerializeToElement(kv.Value), StringComparer.Ordinal);
+
+            // Conferência antes de propor: obrigatórios, ditos pelo operador, datas futuras, validação do sistema
+            var problems = action.Check(PendingAction.AsText(args), run.Said, run.Today);
+            if (problems.Count > 0)
+            {
+                run.Block(action.Name, problems);
+                steps.Enqueue(new AgentStep("barrada", action.Name, 0, false));
+                // encerra: quem pergunta é o código (texto previsível), não o modelo tentando de novo com outro palpite
+                if (FunctionInvokingChatClient.CurrentContext is { } stop) stop.Terminate = true;
+                return ValueTask.FromResult<object?>("Ação NÃO proposta: " + string.Join("; ", problems) + ". Pergunte ao operador; não invente.");
+            }
+
             var now = clock.GetUtcNow();
             var pending = new PendingAction(PendingAction.NewId(), action.Name, action.Describe(PendingAction.AsText(args)), args, user, now, now + ttl);
             store.Save(pending);

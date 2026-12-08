@@ -22,6 +22,7 @@ on:
       - "tools/AiKit.Eval/**"
       - "src/AiKit.AspNetCore/AssistantTools.cs"
       - "src/AiKit.AspNetCore/AssistantEngine.cs"
+      - "src/AiKit.Agents/**"
 
 permissions:
   contents: read
@@ -79,10 +80,19 @@ jobs:
             --ferramentas tools/AiKit.Eval/exemplos/ferramentas/casos.json \
             --saida resultados
 
+      # Agentes: propõe certo, pergunta quando falta informação (só relatório, sem nota mínima por enquanto)
+      - name: Eval de agentes
+        if: always()
+        run: |
+          dotnet run --project tools/AiKit.Eval -c Release -- \
+            --root tools/AiKit.Eval/exemplos/agentes \
+            --agentes tools/AiKit.Eval/exemplos/agentes/casos.json \
+            --saida resultados
+
       - name: Relatório na página da execução
         if: always()
         run: |
-          for kind in revisor ferramentas; do
+          for kind in revisor ferramentas agentes; do
             f=$(ls resultados/$kind-*.md 2>/dev/null | tail -1)
             if [ -n "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi
           done

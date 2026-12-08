@@ -22,6 +22,7 @@ public static class StudioEvals
             var kind = name.StartsWith("revisor-", StringComparison.OrdinalIgnoreCase) ? "revisor"
                      : name.StartsWith("avaliacao-", StringComparison.OrdinalIgnoreCase) ? "assistente"
                      : name.StartsWith("ferramentas-", StringComparison.OrdinalIgnoreCase) ? "ferramentas"
+                     : name.StartsWith("agentes-", StringComparison.OrdinalIgnoreCase) ? "agentes"
                      : null;
             if (kind is null) continue;
 
@@ -55,7 +56,7 @@ public static class StudioEvals
                 casos is { ValueKind: JsonValueKind.Array } c ? c.GetArrayLength() : null, file);
         }
 
-        if (kind == "ferramentas")
+        if (kind is "ferramentas" or "agentes")
         {
             var casos = Get(root, "casos");
             return new EvalRun(kind, date.Value, model, set, Num(root, "acerto") ?? 0, null, null, Num(root, "mediaMs"),

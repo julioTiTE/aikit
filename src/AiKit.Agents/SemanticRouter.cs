@@ -31,6 +31,8 @@ public sealed class AgentOptions
     public int HistoryTurns { get; set; } = 6;
     /// <summary>Por quanto tempo uma proposta espera a aprovação.</summary>
     public int ApprovalMinutes { get; set; } = 10;
+    /// <summary>Fuso para "hoje" (datas relativas e datas no passado). Padrão: São Paulo.</summary>
+    public string TimeZone { get; set; } = "America/Sao_Paulo";
 
     /// <summary>Especialistas. Vazio = um agente geral com todas as ferramentas.</summary>
     public List<AgentRoute> Routes { get; set; } = [];

@@ -18,6 +18,66 @@ public sealed class AgentAction(AIFunction function, Func<IReadOnlyDictionary<st
     public AIFunction Function { get; } = function;
     public string Name => Function.Name;
 
+    /// <summary>
+    /// Argumentos que o operador precisa ter DITO (na conversa) ou que vieram de uma consulta desta execução.
+    /// Modelos pequenos "completam" o que falta (uma unidade, um código): com isto, valor inventado não vira proposta,
+    /// e o agente pergunta. Ex.: ["ficha", "unidade"].
+    /// </summary>
+    public IReadOnlyList<string> Grounded { get; init; } = [];
+    /// <summary>Argumentos que são datas (AAAA-MM-DD ou DD/MM/AAAA) e não podem estar no passado.</summary>
+    public IReadOnlyList<string> FutureDates { get; init; } = [];
+    /// <summary>Validação do próprio sistema (ex.: a unidade existe?). Devolve o problema, em português, ou null.</summary>
+    public Func<IReadOnlyDictionary<string, string>, string?>? Validate { get; init; }
+
+    /// <summary>
+    /// Confere os argumentos ANTES de virar proposta: obrigatórios (do JSON Schema), ditos pelo operador,
+    /// datas futuras e a validação do sistema. Devolve os problemas (vazio = pode propor). Público para testes e eval.
+    /// </summary>
+    /// <param name="said">O que o operador disse nesta conversa + o que as consultas devolveram (nunca o texto da IA).</param>
+    public List<string> Check(IReadOnlyDictionary<string, string> args, string said, DateOnly today)
+    {
+        var problems = new List<string>();
+        string? Value(string name) => args.TryGetValue(name, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
+        string Label(string name) => name.Replace('_', ' ');
+
+        foreach (var name in Required())
+            if (Value(name) is null) problems.Add($"faltou informar {Label(name)}");
+
+        var heard = AiKit.Extract.ExtractText.Normalize(said);
+        foreach (var name in Grounded)
+            if (Value(name) is { } v && !AiKit.Extract.ExtractText.IsAnchored(v, heard))
+                problems.Add($"{Label(name)} não foi informado(a) por você (a IA sugeriu \"{v}\")");
+
+        var saidSomeDate = SaysADate(said);
+        foreach (var name in FutureDates)
+        {
+            if (Value(name) is not { } v) continue;
+            // a data precisa ter sido dita de algum jeito ("amanhã", "sexta", "dia 15", "10/12"); senão é palpite da IA
+            if (!saidSomeDate) { problems.Add($"faltou informar {Label(name)}"); continue; }
+            if (!AiKit.Extract.ExtractText.TryDate(v, out var d)) problems.Add($"{Label(name)} \"{v}\" não é uma data válida");
+            else if (d < today) problems.Add($"{Label(name)} {d:dd/MM/yyyy} já passou");
+        }
+
+        if (problems.Count == 0 && Validate?.Invoke(args) is { Length: > 0 } custom) problems.Add(custom);
+        return problems;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex DateWords = new(
+        @"\b(hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana que vem|proxima semana|mes que vem|proximo mes|dia \d{1,2})\b|\d{1,2}/\d{1,2}|\d{4}-\d{2}-\d{2}",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>O operador disse alguma data (absoluta ou relativa)?</summary>
+    public static bool SaysADate(string said) => DateWords.IsMatch(AiKit.Extract.ExtractText.Fold(said));
+
+    /// <summary>Parâmetros marcados como obrigatórios no JSON Schema da função.</summary>
+    private IEnumerable<string> Required()
+    {
+        if (Function.JsonSchema.ValueKind != JsonValueKind.Object
+            || !Function.JsonSchema.TryGetProperty("required", out var req)
+            || req.ValueKind != JsonValueKind.Array) return [];
+        return req.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList();
+    }
+
     /// <summary>Frase para o operador ("Agendar retorno na UBS X em 10/12"). Sem describe: nome e argumentos.</summary>
     public string Describe(IReadOnlyDictionary<string, string> args)
     {
@@ -29,8 +89,18 @@ public sealed class AgentAction(AIFunction function, Func<IReadOnlyDictionary<st
         return $"{Name}({string.Join(", ", args.Select(kv => $"{kv.Key}: {kv.Value}"))})";
     }
 
-    public static AgentAction Create(Delegate method, string name, string description, Func<IReadOnlyDictionary<string, string>, string>? describe = null) =>
-        new(AIFunctionFactory.Create(method, name, description), describe);
+    public static AgentAction Create(
+        Delegate method, string name, string description,
+        Func<IReadOnlyDictionary<string, string>, string>? describe = null,
+        IEnumerable<string>? grounded = null,
+        IEnumerable<string>? futureDates = null,
+        Func<IReadOnlyDictionary<string, string>, string?>? validate = null) =>
+        new(AIFunctionFactory.Create(method, name, description), describe)
+        {
+            Grounded = grounded?.ToList() ?? new List<string>(),
+            FutureDates = futureDates?.ToList() ?? new List<string>(),
+            Validate = validate,
+        };
 }
 
 /// <summary>Conjunto de ações de um sistema (registrado com AddAiKitAgentActions).</summary>

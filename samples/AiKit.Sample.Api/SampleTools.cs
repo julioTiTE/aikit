@@ -21,17 +21,19 @@ public static class SampleTools
         TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"))
             .ToString("dd/MM/yyyy HH:mm");
 
+    /// <summary>Unidades fictícias por região (também usadas para validar o agendamento de exemplo).</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> Unidades = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["norte"] = ["UBS Exemplo Norte I", "AMA Exemplo Norte"],
+        ["sul"] = ["UBS Exemplo Sul", "Hospital Dia Exemplo Sul"],
+        ["leste"] = ["UBS Exemplo Leste", "UPA Exemplo Leste"],
+        ["oeste"] = ["UBS Exemplo Oeste"],
+        ["centro"] = ["UBS Exemplo Centro", "AMA Especialidades Exemplo"],
+    };
+
     private static object BuscarUnidades([Description("Região: norte, sul, leste, oeste ou centro")] string regiao)
     {
-        var unidades = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["norte"] = ["UBS Exemplo Norte I", "AMA Exemplo Norte"],
-            ["sul"] = ["UBS Exemplo Sul", "Hospital Dia Exemplo Sul"],
-            ["leste"] = ["UBS Exemplo Leste", "UPA Exemplo Leste"],
-            ["oeste"] = ["UBS Exemplo Oeste"],
-            ["centro"] = ["UBS Exemplo Centro", "AMA Especialidades Exemplo"],
-        };
-        return unidades.TryGetValue(regiao.Trim(), out var u)
+        return Unidades.TryGetValue(regiao.Trim(), out var u)
             ? new { regiao, unidades = u }
             : new { regiao, unidades = Array.Empty<string>(), aviso = "Região não encontrada" };
     }
