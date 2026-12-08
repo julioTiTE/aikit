@@ -1,0 +1,50 @@
+# CodeQL: análise estática de segurança do código C# e JavaScript (injeção, XSS, segredos, criptografia fraca,
+# desserialização insegura...). Os achados aparecem em Security > Code scanning e como comentário nos PRs.
+# Roda em PR, a cada merge na main e toda semana (regras novas pegam código antigo).
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 9 * * 3"     # quartas, 06:17 em São Paulo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write     # enviar os achados para o Code scanning
+  actions: read
+
+jobs:
+  analisar:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        if: matrix.language == 'csharp'
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config-file: ./.github/codeql/codeql-config.yml
+
+      - name: Compilar (C#)
+        if: matrix.language == 'csharp'
+        run: dotnet build AiKit.slnx -c Release
+
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"

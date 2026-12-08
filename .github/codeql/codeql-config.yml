@@ -1,0 +1,9 @@
+# Configuração do CodeQL: regras de segurança ampliadas e fora o que não é nosso código.
+name: "AiKit CodeQL"
+queries:
+  - uses: security-extended      # além das regras padrão, as de segurança mais amplas
+paths-ignore:
+  # bibliotecas de terceiros copiadas para o Studio (minificadas; não são código do AiKit)
+  - src/AiKit.Studio/Assets/lib-*.js
+  - "**/bin/**"
+  - "**/obj/**"

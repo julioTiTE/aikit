@@ -1,0 +1,83 @@
+# Publicação dos pacotes. Roda quando uma tag vX.Y.Z é enviada (git tag v0.8.0 && git push origin v0.8.0).
+#
+#  1. confere: a tag é igual ao <Version> do Directory.Build.props (sem pacote com versão trocada)
+#  2. compila e testa (sem teste verde, nada é publicado)
+#  3. empacota só os pacotes de src/ (.nupkg + símbolos .snupkg, com Source Link)
+#  4. atestado de origem (SLSA build provenance): prova que o pacote saiu DESTE repositório e DESTE workflow
+#  5. publica no GitHub Packages (feed NuGet do julioTiTE) e cria a Release com as notas e os arquivos
+#
+# Segredos: só o GITHUB_TOKEN que o próprio GitHub entrega a esta execução (nenhuma chave guardada no repositório).
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write       # criar a Release
+  packages: write       # publicar no GitHub Packages
+  id-token: write       # atestado de origem (OIDC)
+  attestations: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # Source Link e notas da Release precisam do histórico
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Conferir versão da tag
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          versao=$(grep -oP '(?<=<Version>)[^<]+' Directory.Build.props)
+          echo "tag: $tag · Directory.Build.props: $versao"
+          if [ "$tag" != "$versao" ]; then
+            echo "::error::A tag v$tag não bate com <Version>$versao</Version>. Suba a versão no Directory.Build.props ou corrija a tag."
+            exit 1
+          fi
+
+      - name: Restaurar
+        run: dotnet restore AiKit.slnx
+
+      - name: Compilar
+        run: dotnet build AiKit.slnx -c Release --no-restore
+
+      - name: Testes
+        run: dotnet test AiKit.slnx -c Release --no-build
+
+      - name: Empacotar (só src/)
+        run: |
+          for p in src/*/*.csproj; do
+            dotnet pack "$p" -c Release --no-build -o pacotes
+          done
+          ls -l pacotes
+
+      - name: Atestado de origem dos pacotes
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "pacotes/*.nupkg"
+
+      - name: Publicar no GitHub Packages
+        run: |
+          dotnet nuget push "pacotes/*.nupkg" \
+            --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+            --api-key "${{ secrets.GITHUB_TOKEN }}" \
+            --skip-duplicate
+
+      - name: Criar a Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" pacotes/*.nupkg pacotes/*.snupkg \
+            --title "AiKit $GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag
