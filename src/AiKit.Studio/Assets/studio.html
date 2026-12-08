@@ -104,7 +104,7 @@
         <div>
           <p class="eyebrow">03 · Revisor de formulário</p>
           <h2 class="h1" id="h-review">A IA extrai, o código decide</h2>
-          <p class="muted">O modelo só lê o texto e preenche os fatos (opções fechadas). A comparação com os campos é código C#: previsível e testável.</p>
+          <p class="muted">O modelo só lê o texto e preenche os fatos (opção, sim/não, número, data, trecho). Tudo é validado; a comparação com os campos é código C#. Edite a folha aqui, confira o prompt e baixe o JSON para o sistema.</p>
         </div>
         <button type="button" class="btn ghost" id="loadExample">Carregar exemplo</button>
       </div>
@@ -120,8 +120,18 @@
           <button type="button" class="btn small ghost" id="rvAddField">+ Campo</button>
         </div>
         <div class="card glass">
-          <h3><label for="rvSheet">Fatos (JSON, o mesmo formato do arquivo de fatos do sistema)</label></h3>
-          <textarea id="rvSheet" rows="14" class="mono" spellcheck="false"></textarea>
+          <div class="sheet-head">
+            <h3><label for="rvSheet">Folha de extração (JSON)</label></h3>
+            <label class="sr-only" for="rvPick">Abrir folha</label>
+            <select id="rvPick" class="pick"><option value="">Exemplo do kit</option></select>
+          </div>
+          <textarea id="rvSheet" rows="14" class="mono" spellcheck="false" aria-describedby="rvCheck"></textarea>
+          <p class="sheet-check" id="rvCheck" aria-live="polite"></p>
+          <div class="sheet-tools">
+            <button type="button" class="btn small ghost" id="rvPrompt" aria-expanded="false">Ver o prompt</button>
+            <button type="button" class="btn small ghost" id="rvDownload">Baixar JSON</button>
+          </div>
+          <pre class="prompt mono" id="rvPromptText" hidden></pre>
         </div>
       </div>
       <div class="actions"><button type="button" class="btn" id="rvRun">Revisar</button><span class="muted" id="rvStatus" aria-live="polite"></span></div>

@@ -20,6 +20,8 @@ on:
       - "src/AiKit.AspNetCore/FactChecker.cs"
       - "src/AiKit.AspNetCore/FormReviewer.cs"
       - "tools/AiKit.Eval/**"
+      - "src/AiKit.AspNetCore/AssistantTools.cs"
+      - "src/AiKit.AspNetCore/AssistantEngine.cs"
 
 permissions:
   contents: read
@@ -68,11 +70,23 @@ jobs:
             --saida resultados \
             --min "$MIN"
 
+      # Function calling: por enquanto só relatório (sem nota mínima) até termos a linha de base de algumas rodadas
+      - name: Eval de ferramentas (function calling)
+        if: always()
+        run: |
+          dotnet run --project tools/AiKit.Eval -c Release -- \
+            --root tools/AiKit.Eval/exemplos/ferramentas \
+            --ferramentas tools/AiKit.Eval/exemplos/ferramentas/casos.json \
+            --saida resultados
+
       - name: Relatório na página da execução
         if: always()
         run: |
-          f=$(ls resultados/revisor-*.md 2>/dev/null | tail -1)
-          if [ -n "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; else tail -50 ollama.log >> "$GITHUB_STEP_SUMMARY"; fi
+          for kind in revisor ferramentas; do
+            f=$(ls resultados/$kind-*.md 2>/dev/null | tail -1)
+            if [ -n "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+          ls resultados/*.md >/dev/null 2>&1 || tail -50 ollama.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guardar relatório
         if: always()

@@ -288,17 +288,75 @@ async function loadExample() {
   const ex = await api("review/example");
   $("#rvText").value = ex.text;
   $("#rvSheet").value = JSON.stringify(ex.sheet, null, 2);
+  $("#rvPick").value = "";
   $("#rvFields").replaceChildren();
   ex.fields.forEach(fieldRow);
+  checkSheet();
 }
 $("#loadExample").addEventListener("click", loadExample);
+
+// ─── editor de folhas: abre as folhas do sistema, confere enquanto digita e mostra o prompt (sem chamar a IA)
+let sheets = [];
+async function loadSheets() {
+  try { sheets = await api("sheets"); } catch { sheets = []; }
+  const pick = $("#rvPick");
+  for (const sh of sheets)
+    pick.append(el("option", { value: sh.name, textContent: `${sh.name} · ${sh.file ?? "?"}${sh.erro ? " (erro)" : ""}` }));
+}
+$("#rvPick").addEventListener("change", (e) => {
+  const sh = sheets.find((x) => x.name === e.target.value);
+  if (!sh) { loadExample(); return; }
+  $("#rvSheet").value = sh.json ?? "";
+  checkSheet();
+});
+
+// Comentários // são aceitos no arquivo (o servidor ignora); para o JSON.parse do navegador, tira antes
+const stripComments = (t) => t.replace(/^\s*\/\/.*$/gm, "");
+let checkTimer = null, lastPrompt = "";
+function checkSheet() {
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(async () => {
+    const box = $("#rvCheck");
+    let sheet;
+    try { sheet = JSON.parse(stripComments($("#rvSheet").value)); }
+    catch (e) { box.className = "sheet-check bad"; box.textContent = "JSON inválido: " + e.message; return; }
+    try {
+      const r = await api("sheets/check", { method: "POST", body: JSON.stringify({ sheet }) });
+      lastPrompt = r.prompt ?? "";
+      $("#rvPromptText").textContent = lastPrompt;
+      if (r.ok) {
+        const kinds = Object.entries(r.kinds ?? {}).map(([k, n]) => `${n} ${k}`).join(", ");
+        box.className = "sheet-check ok";
+        box.textContent = `✓ ${r.facts} fato(s) (${kinds}) · ${r.checks} comparação(ões)${r.evidence ? " · com evidência" : ""}`;
+      } else {
+        box.className = "sheet-check bad";
+        box.replaceChildren(el("span", { textContent: `✗ ${r.problems.length} problema(s):` }),
+          el("ul", {}, ...r.problems.map((p) => el("li", { textContent: p }))));
+      }
+    } catch (e) { box.className = "sheet-check"; box.textContent = e.message; }
+  }, 350);
+}
+$("#rvSheet").addEventListener("input", checkSheet);
+$("#rvPrompt").addEventListener("click", (e) => {
+  const pre = $("#rvPromptText");
+  pre.hidden = !pre.hidden;
+  e.target.setAttribute("aria-expanded", String(!pre.hidden));
+  e.target.textContent = pre.hidden ? "Ver o prompt" : "Esconder o prompt";
+});
+$("#rvDownload").addEventListener("click", () => {
+  const name = ($("#rvPick").value || "folha-exemplo") + ".json";
+  const blob = new Blob([$("#rvSheet").value], { type: "application/json" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
 $("#rvAddField").addEventListener("click", () => fieldRow());
 
 $("#rvRun").addEventListener("click", async () => {
   const status = $("#rvStatus");
   let sheet;
-  try { sheet = JSON.parse($("#rvSheet").value); }
-  catch { status.textContent = "Os fatos não são um JSON válido."; return; }
+  try { sheet = JSON.parse(stripComments($("#rvSheet").value)); }
+  catch { status.textContent = "A folha não é um JSON válido."; return; }
   const fields = [...$("#rvFields").children].map((tr) => {
     const v = {}; tr.querySelectorAll("input").forEach((i) => (v[i.dataset.k] = i.value)); return v;
   }).filter((f) => f.id);
@@ -312,7 +370,8 @@ $("#rvRun").addEventListener("click", async () => {
     const entries = Object.entries(r.extracted ?? {});
     ex.replaceChildren(...(entries.length
       ? entries.map(([k, v]) => el("span", { className: "chip hit", textContent: `${k} = ${v}` }))
-      : [el("span", { className: "muted", textContent: "Nada extraído (o texto não afirma nenhum dos fatos)." })]));
+      : [el("span", { className: "muted", textContent: "Nada extraído (o texto não afirma nenhum dos fatos)." })]),
+      ...(r.discarded ?? []).map((d) => el("span", { className: "chip drop", title: "Resposta da IA descartada pela validação", textContent: "descartado · " + d })));
     const fl = $("#rvFindings");
     fl.replaceChildren(...(r.findings.length
       ? r.findings.map((f) => el("li", {}, el("b", { textContent: f.rotulo }), el("span", { textContent: f.problema }), el("br"), el("em", { textContent: f.sugestao ?? "" })))
@@ -333,7 +392,7 @@ async function loadEvals() {
   decode($("#rdScore"), lastRun ? pct(lastRun.score) : "—");
   const charts = $("#evCharts");
   charts.replaceChildren();
-  for (const [kind, title] of [["revisor", "Revisor · F1"], ["assistente", "Assistente · taxa de acerto"]]) {
+  for (const [kind, title] of [["revisor", "Revisor · F1"], ["assistente", "Assistente · taxa de acerto"], ["ferramentas", "Ferramentas · acerto do function calling"]]) {
     const runs = r.runs.filter((x) => x.kind === kind);
     if (runs.length) charts.append(chart(title, runs));
   }
@@ -370,6 +429,6 @@ function chart(title, runs) {
 }
 
 // ─────────── início: carrega todas as estações ───────────
-for (const load of [loadOverview, loadTools, loadExample, loadEvals])
+for (const load of [loadOverview, loadTools, loadExample, loadSheets, loadEvals])
   load().catch((e) => console.warn("Studio:", e.message));
 if (location.hash.length > 1) setTimeout(() => goTo(location.hash.slice(1)), 300);
