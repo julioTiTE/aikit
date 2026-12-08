@@ -389,10 +389,10 @@ public class AgentesAtividadeTests
 
     private sealed class Relogio(DateTimeOffset agora) : TimeProvider { public override DateTimeOffset GetUtcNow() => agora; }
     private sealed class Acoes(params AgentAction[] a) : IAgentActionSet { public IEnumerable<AgentAction> Actions => a; }
-    private sealed class Roteiro(params ChatResponse[] rs) : IChatClient
+    /// <summary>Modelo falso que sempre pede a ação. Resposta nova a cada chamada: o laço de ferramentas marca a chamada como já tratada.</summary>
+    private sealed class SemprePede(Func<ChatResponse> resposta) : IChatClient
     {
-        private int _n;
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> m, ChatOptions? o = null, CancellationToken ct = default) => Task.FromResult(rs[Math.Min(_n++, rs.Length - 1)]);
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> m, ChatOptions? o = null, CancellationToken ct = default) => Task.FromResult(resposta());
         public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> m, ChatOptions? o = null, CancellationToken ct = default) => throw new NotSupportedException();
         public object? GetService(Type t, object? k = null) => null;
         public void Dispose() { }
@@ -404,9 +404,9 @@ public class AgentesAtividadeTests
         var atividade = new InMemoryAgentActivity();
         var acao = AgentAction.Create((string ficha) => "ok", "agendar_retorno", "Agenda.");
         var options = Options.Create(new AgentOptions());
-        var chamada = new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("c", "agendar_retorno", new Dictionary<string, object?> { ["ficha"] = "F-001" })]));
+        static ChatResponse Chamada() => new(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("c", "agendar_retorno", new Dictionary<string, object?> { ["ficha"] = "F-001" })]));
         // a ação encerra o laço ao virar proposta: o modelo falso só precisa pedir a ação a cada execução
-        var runner = new AgentRunner(new FunctionInvokingChatClient(new Roteiro(chamada)), new InMemoryApprovalStore(),
+        var runner = new AgentRunner(new FunctionInvokingChatClient(new SemprePede(Chamada)), new InMemoryApprovalStore(),
             new SemanticRouter(options, NullLogger<SemanticRouter>.Instance), options, [], [new Acoes(acao)],
             NullLogger<AgentRunner>.Instance, new Relogio(T0), atividade);
 
