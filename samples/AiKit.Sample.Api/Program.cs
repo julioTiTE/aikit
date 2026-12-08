@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AiKit.Core;
 using AiKit.Core.Governance;
+using AiKit.Agents;
 using AiKit.AspNetCore;
 using AiKit.Mcp;
 using AiKit.Rag;
@@ -18,6 +19,10 @@ builder.Services.AddAiKitAssistantTools(SampleTools.All.OfType<AIFunction>(), "u
 builder.Services.AddAiKitMcp(builder.Configuration);
 builder.Services.AddAiKitStudio(builder.Configuration);   // painel em /aikit/studio
 builder.Services.AddAiKitReview(builder.Configuration);   // revisão em segundo plano (folhas em AiKit:Review:Sheets)
+// Agentes: consultas (as mesmas ferramentas) + ações que só executam com aprovação + roteador semântico (AiKit:Agents:Routes)
+builder.Services.AddAiKitAssistantTools(SampleActions.Consultas.OfType<AIFunction>(), "retorno", "retornos", "agenda");
+builder.Services.AddAiKitAgents(builder.Configuration);
+builder.Services.AddAiKitAgentActions(SampleActions.All);
 
 var app = builder.Build();
 
@@ -41,6 +46,7 @@ app.Use(async (ctx, next) =>
 app.MapAiKitMcp();
 app.MapAiKitStudio();
 app.MapAiKitReview();   // /aikit/revisor: review.js, config e POST /{folha} (exemplo em wwwroot/revisor.html)
+app.MapAiKitAgents();   // /aikit/agente: run, pending, approve/{id}, reject/{id} (exemplo em wwwroot/agente.html)
 
 app.UseDefaultFiles();
 app.UseStaticFiles();

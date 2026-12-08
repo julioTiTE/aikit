@@ -144,7 +144,7 @@ public static class FactReviewExtensions
         var text = body.Text?.Trim() ?? "";
         var fields = body.Fields ?? [];
         if (text.Length < o.MinTextLength)
-            return Results.Json(new { findings = Array.Empty<ReviewFinding>(), extracted = new Dictionary<string, string>(), ms = 0L, cached = false, waiting = true }, Json);
+            return Results.Json(new { findings = Array.Empty<ReviewFinding>(), suggestions = Array.Empty<FieldSuggestion>(), extracted = new Dictionary<string, string>(), ms = 0L, cached = false, waiting = true }, Json);
 
         // A chave é só um resumo (SHA-256) da folha + texto: o texto em si não fica guardado na chave nem no log
         var key = "aikit-review:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(version + "\n" + text)));
@@ -159,10 +159,12 @@ public static class FactReviewExtensions
             }, ct);
 
             var findings = FactChecker.Decide(schema, extracted, fields);
+            // A mesma extração serve para pré-preencher os campos vazios (o operador confirma no widget)
+            var suggestions = Filler.Suggest(schema, extracted.Values, FactChecker.ToForm(fields));
             // Auditoria: quem, qual folha, quanto tempo e quantos pontos. Nunca o texto nem os campos.
             log.LogInformation("Revisão {Sheet} por {User}: {Count} ponto(s), {Ms} ms, cache={Cached}",
                 sheet, ctx.User.Identity?.Name ?? "anônimo", findings.Count, extracted.Ms, cached);
-            return Results.Json(new { findings, extracted = extracted.Simple, ms = extracted.Ms, cached, waiting = false }, Json);
+            return Results.Json(new { findings, suggestions, extracted = extracted.Simple, ms = extracted.Ms, cached, waiting = false }, Json);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

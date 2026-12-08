@@ -19,6 +19,8 @@
    - O servidor guarda a EXTRAÇÃO por texto: mudar só um campo refaz a comparação na hora, sem chamar a IA.
    - Campos: valor "como o operador vê" (texto da opção do select, Sim/Não do checkbox). Rótulo: data-aikit-label,
      o <label for> do campo ou o id.
+   - Pré-preenchimento: a mesma leitura sugere valores para campos VAZIOS ("A IA pode preencher"), com
+     botão Aplicar. Nada é preenchido sem o clique do operador. Desligue com prefill: false.
    - Eventos: "aikit:review" no document (detail = resultado ou {state, error}). */
 (function () {
     'use strict';
@@ -84,6 +86,8 @@
         '.aikit-rv li small{display:block;opacity:.75;margin-top:2px}' +
         '.aikit-rv button{margin-top:6px;font:inherit;font-size:12.5px;border:1px solid currentColor;background:none;color:var(--aikit-rv-accent,#0e7c86);border-radius:6px;padding:2px 8px;cursor:pointer}' +
         '.aikit-rv-flash{outline:3px solid var(--aikit-rv-accent,#0e7c86)!important;outline-offset:2px;transition:outline-color 1.2s}' +
+        '.aikit-rv-fill{margin-top:12px;padding-top:10px;border-top:1px dashed var(--aikit-rv-line,#d5dde3)}.aikit-rv-fill b{font-size:13px}' +
+        '.aikit-rv-fill ul li{border-left-color:var(--aikit-rv-accent,#0e7c86)}.aikit-rv-fill .all{margin-left:8px}' +
         '@keyframes aikit-rv-pulse{to{opacity:.35}}@media (prefers-reduced-motion:reduce){.aikit-rv[data-state=running] .aikit-rv-dot{animation:none}}';
 
     function injectStyle() {
@@ -102,6 +106,26 @@
         if (el.focus) el.focus({ preventScroll: true });
         el.classList.add('aikit-rv-flash');
         setTimeout(function () { el.classList.remove('aikit-rv-flash'); }, 1600);
+    }
+
+    var fold = function (t) { return String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); };
+
+    /** Põe o valor sugerido no campo como o operador faria (select pelo texto da opção, checkbox por Sim/Não). */
+    function applyValue(id, value) {
+        var el = document.getElementById(id) || document.querySelector('[data-aikit-field="' + CSS.escape(id) + '"]');
+        if (!el) return false;
+        if (el.tagName === 'SELECT') {
+            var opt = Array.prototype.find.call(el.options, function (o) { return fold(o.text) === fold(value) || fold(o.value) === fold(value); });
+            if (!opt) return false;
+            el.value = opt.value;
+        } else if (el.type === 'checkbox') {
+            el.checked = ['sim', 's', 'true', 'yes'].indexOf(fold(value)) >= 0;
+        } else {
+            el.value = value;
+        }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
     }
 
     function attach(opts) {
@@ -157,6 +181,29 @@
                     ul.appendChild(li);
                 });
                 panel.appendChild(ul);
+            }
+            // "A IA propõe, o humano aprova": campos vazios que o relato já responde
+            var sug = data && data.suggestions ? data.suggestions.filter(function (x) { return !x.conflict; }) : [];
+            if ((st === 'ok' || st === 'found') && sug.length && opts.prefill !== false) {
+                var box = document.createElement('div'); box.className = 'aikit-rv-fill';
+                var h = document.createElement('b'); h.textContent = 'A IA pode preencher a partir do relato:';
+                box.appendChild(h);
+                var all = document.createElement('button'); all.type = 'button'; all.className = 'all'; all.textContent = 'Aplicar todas';
+                all.addEventListener('click', function () { sug.forEach(function (x) { applyValue(x.field, x.value); }); });
+                box.appendChild(all);
+                var list = document.createElement('ul');
+                sug.forEach(function (x) {
+                    var li = document.createElement('li');
+                    var t = document.createElement('div'); t.textContent = x.label + ': ' + x.display;
+                    li.appendChild(t);
+                    if (x.evidence) { var ev = document.createElement('small'); ev.textContent = 'No relato: "' + x.evidence + '"'; li.appendChild(ev); }
+                    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Aplicar';
+                    b.addEventListener('click', function () { if (!applyValue(x.field, x.value)) b.textContent = 'Não consegui aplicar'; });
+                    li.appendChild(b);
+                    list.appendChild(li);
+                });
+                box.appendChild(list);
+                panel.appendChild(box);
             }
         }
 
