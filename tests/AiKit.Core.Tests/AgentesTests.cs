@@ -328,3 +328,99 @@ public class EvalAgentesTests
         Assert.Equal(1, s.Barradas);
     }
 }
+
+/// <summary>Estação Agentes do Studio: atividade (só metadados) e taxa de aprovação.</summary>
+public class AgentesAtividadeTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 8, 13, 0, 0, TimeSpan.Zero);
+
+    private static PendingAction P(string id, string acao = "agendar_retorno", int minutos = 10) =>
+        new(id, acao, "Agendar retorno da ficha F-001 na UBS X", new Dictionary<string, JsonElement> { ["ficha"] = JsonSerializer.SerializeToElement("F-001") },
+            "ana", T0, T0.AddMinutes(minutos));
+
+    [Fact]
+    public void Taxa_de_aprovacao_conta_aprovadas_sobre_decididas_e_vencidas_entram()
+    {
+        var a = new InMemoryAgentActivity();
+        foreach (var id in new[] { "a", "b", "c", "d", "e" }) a.Proposed(P(id), "agenda");
+        a.Decided("a", "aprovada", T0.AddMinutes(1), 6);
+        a.Decided("b", "aprovada", T0.AddMinutes(1), 5);
+        a.Decided("c", "recusada", T0.AddMinutes(1));
+        a.Decided("c", "aprovada", T0.AddMinutes(2));     // decisão só vale uma vez
+        // "d" vence sem decisão; "e" ainda pendente na hora da foto? não: todas vencem aos 10 min
+
+        var antes = a.Snapshot(T0.AddMinutes(5));
+        Assert.Equal(2, antes.Pending);
+        Assert.Equal(2.0 / 3, antes.ApprovalRate!.Value, 3);   // pendentes não entram na conta
+
+        var depois = a.Snapshot(T0.AddMinutes(11));
+        Assert.Equal(0, depois.Pending);
+        Assert.Equal(2, depois.Expired);
+        Assert.Equal(2.0 / 5, depois.ApprovalRate!.Value, 3);
+        var acao = Assert.Single(depois.ByAction);
+        Assert.Equal(5, acao.Proposed);
+        Assert.Equal(1, acao.Rejected);
+    }
+
+    [Fact]
+    public void Sem_decisoes_a_taxa_fica_vazia_e_o_historico_tem_limite()
+    {
+        var a = new InMemoryAgentActivity(keepRuns: 3, keepProposals: 2);
+        for (var i = 0; i < 5; i++)
+            a.Run(new AgentRunRecord($"r{i}", T0.AddSeconds(i), "ana", null, null, [], [], "resposta", 100));
+        a.Proposed(P("x"), null); a.Proposed(P("y"), null); a.Proposed(P("z"), null);
+        var s = a.Snapshot(T0);
+        Assert.Null(s.ApprovalRate);
+        Assert.Equal(3, s.Runs);
+        Assert.Equal("r4", s.RecentRuns[0].Id);          // mais recente primeiro
+        Assert.Equal(2, s.Proposals);
+    }
+
+    [Fact]
+    public void Nada_do_conteudo_da_proposta_vai_para_a_atividade()
+    {
+        var a = new InMemoryAgentActivity();
+        a.Proposed(P("x"), "agenda");
+        var json = JsonSerializer.Serialize(a.Snapshot(T0));
+        Assert.DoesNotContain("F-001", json);            // nem argumentos…
+        Assert.DoesNotContain("UBS X", json);            // …nem o resumo
+        Assert.Contains("agendar_retorno", json);
+    }
+
+    private sealed class Relogio(DateTimeOffset agora) : TimeProvider { public override DateTimeOffset GetUtcNow() => agora; }
+    private sealed class Acoes(params AgentAction[] a) : IAgentActionSet { public IEnumerable<AgentAction> Actions => a; }
+    private sealed class Roteiro(params ChatResponse[] rs) : IChatClient
+    {
+        private int _n;
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> m, ChatOptions? o = null, CancellationToken ct = default) => Task.FromResult(rs[Math.Min(_n++, rs.Length - 1)]);
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> m, ChatOptions? o = null, CancellationToken ct = default) => throw new NotSupportedException();
+        public object? GetService(Type t, object? k = null) => null;
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task Runner_registra_execucao_proposta_e_decisao()
+    {
+        var atividade = new InMemoryAgentActivity();
+        var acao = AgentAction.Create((string ficha) => "ok", "agendar_retorno", "Agenda.");
+        var options = Options.Create(new AgentOptions());
+        var chamada = new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("c", "agendar_retorno", new Dictionary<string, object?> { ["ficha"] = "F-001" })]));
+        var texto = new ChatResponse(new ChatMessage(ChatRole.Assistant, "Proposta pronta."));
+        var runner = new AgentRunner(new FunctionInvokingChatClient(new Roteiro(chamada, texto, chamada, texto)), new InMemoryApprovalStore(),
+            new SemanticRouter(options, NullLogger<SemanticRouter>.Instance), options, [], [new Acoes(acao)],
+            NullLogger<AgentRunner>.Instance, new Relogio(T0), atividade);
+
+        var r = await runner.RunAsync("agende a ficha F-001", "ana");
+        Assert.True((await runner.ApproveAsync(r.Proposals[0].Id, "ana")).Ok);
+
+        var r2 = await runner.RunAsync("agende a ficha F-001 de novo", "ana");
+        Assert.True(runner.Reject(r2.Proposals[0].Id, "ana"));
+
+        var s = atividade.Snapshot(T0);
+        Assert.Equal(2, s.Runs);
+        Assert.All(s.RecentRuns, x => Assert.Equal("proposta", x.Outcome));
+        Assert.Equal(1, s.Approved);
+        Assert.Equal(1, s.Rejected);
+        Assert.Equal(0.5, s.ApprovalRate);
+    }
+}

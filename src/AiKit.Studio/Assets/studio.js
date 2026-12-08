@@ -148,7 +148,7 @@ async function loadOverview() {
 
   const mods = $("#modules");
   mods.replaceChildren();
-  for (const [k, label] of [["chat", "Chat"], ["assistant", "Assistente"], ["tools", "Ferramentas"], ["mcp", "MCP"], ["reviewer", "Revisor"]])
+  for (const [k, label] of [["chat", "Chat"], ["assistant", "Assistente"], ["tools", "Ferramentas"], ["agents", "Agentes"], ["mcp", "MCP"], ["reviewer", "Revisor"]])
     mods.append(el("span", { className: "chip " + (info.modules[k] ? "on" : "off"), textContent: label }));
 
   loadHealth();
@@ -429,6 +429,80 @@ function chart(title, runs) {
 }
 
 // ─────────── início: carrega todas as estações ───────────
-for (const load of [loadOverview, loadTools, loadExample, loadSheets, loadEvals])
+// ─────────── AGENTES: trilhas, propostas e taxa de aprovação (só metadados) ───────────
+const STATUS = ["aprovada", "recusada", "vencida", "falhou", "pendente"];
+const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–");
+const secs = (ms) => (ms == null ? "–" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
+
+async function loadAgents() {
+  const r = await api("agents");
+  const info = $("#agInfo");
+  if (!r.enabled) {
+    info.textContent = "Este sistema não registrou agentes (AddAiKitAgents + MapAiKitAgents).";
+    return;
+  }
+  const routes = r.routes.map((x) => x.name).join(", ");
+  info.textContent = `Roteador ${r.router ? "ligado (" + routes + ")" : "desligado: agente geral"} · ` +
+    `${r.actions.length} ação(ões) com aprovação · propostas valem ${r.approvalMinutes} min · atualiza a cada 10 s nesta estação.`;
+
+  const a = r.activity;
+  decode($("#agRuns"), String(a.runs));
+  decode($("#agProps"), String(a.proposals));
+  decode($("#agRate"), pct(a.approvalRate));
+  decode($("#agBlocked"), String(a.blocked));
+
+  // barra empilhada: como as propostas terminaram
+  const counts = { aprovada: a.approved, recusada: a.rejected, vencida: a.expired, falhou: a.failed, pendente: a.pending };
+  const total = Object.values(counts).reduce((x, y) => x + y, 0);
+  $("#agStack").replaceChildren(...STATUS.filter((k) => counts[k] > 0)
+    .map((k) => el("i", { className: "st-" + k, title: `${k}: ${counts[k]}`, style: `width:${(counts[k] / total) * 100}%;background:var(--c)` })));
+  $("#agLegend").replaceChildren(...STATUS.map((k) => el("span", { className: "st-" + k, textContent: `${k} ${counts[k]}` })));
+
+  // por ação
+  const rows = $("#agActions");
+  rows.replaceChildren(...(a.byAction.length ? a.byAction.map((x) => el("tr", {},
+    el("td", {}, el("code", { textContent: x.action })), el("td", { textContent: x.proposed }), el("td", { textContent: x.approved }),
+    el("td", { textContent: x.rejected }), el("td", { textContent: x.expired }), el("td", { textContent: pct(x.approvalRate) })))
+    : [el("tr", {}, el("td", { colSpan: 6, className: "muted", textContent: "Nenhuma proposta ainda." }))]));
+  $("#agRules").textContent = r.actions.map((x) => {
+    const rules = [x.grounded.length && `ditos: ${x.grounded.join(", ")}`, x.futureDates.length && `datas futuras: ${x.futureDates.join(", ")}`, x.validates && "validação do sistema"].filter(Boolean);
+    return `${x.name} confere ${rules.join(" · ") || "só os obrigatórios"}`;
+  }).join(" | ");
+
+  const chips = (box, obj) => box.replaceChildren(...(Object.keys(obj).length
+    ? Object.entries(obj).sort((x, y) => y[1] - x[1]).map(([k, n]) => el("span", { className: "chip hit", textContent: `${k} · ${n}` }))
+    : [el("span", { className: "muted small", textContent: "sem execuções ainda" })]));
+  chips($("#agRoutes"), a.byRoute);
+  chips($("#agOutcomes"), a.byOutcome);
+
+  // trilhas
+  $("#agTrails").replaceChildren(...(a.recentRuns.length ? a.recentRuns.map((run) => {
+    const steps = el("div", { className: "steps" });
+    run.steps.forEach((st, i) => {
+      if (i) steps.append(el("i", { textContent: "→", ariaHidden: "true" }));
+      steps.append(el("span", { className: st.kind, textContent: `${st.kind}: ${st.name}${st.ms ? " · " + secs(st.ms) : ""}${st.ok ? "" : " ✗"}` }));
+    });
+    return el("li", {},
+      el("time", { dateTime: run.at, textContent: hhmm(run.at) }),
+      el("div", {}, el("span", { className: "who", textContent: `${run.user} · ${run.outcome}` }), steps),
+      el("span", { className: "ms", textContent: secs(run.ms) }));
+  }) : [el("li", { className: "muted", textContent: "Nenhuma execução ainda. Use o agente do sistema (no exemplo: /agente.html)." })]));
+
+  // propostas
+  $("#agProposals").replaceChildren(...(a.recentProposals.length ? a.recentProposals.map((p) => el("tr", {},
+    el("td", { textContent: hhmm(p.createdAt) }), el("td", {}, el("code", { textContent: p.action })),
+    el("td", { textContent: p.user }), el("td", { textContent: p.route ?? "geral" }),
+    el("td", {}, el("span", { className: "status st-" + p.status, textContent: p.status })),
+    el("td", { textContent: hhmm(p.decidedAt) }), el("td", { textContent: secs(p.execMs) })))
+    : [el("tr", {}, el("td", { colSpan: 7, className: "muted", textContent: "Nenhuma proposta ainda." }))]));
+}
+
+$("#agRefresh").addEventListener("click", () => loadAgents().catch((e) => console.warn("Studio:", e.message)));
+// Atualiza sozinho só enquanto a estação está na tela (sem custo quando a pessoa está em outra parte)
+let agVisible = false;
+new IntersectionObserver((es) => { agVisible = es.some((e) => e.isIntersecting); }, { threshold: 0.1 }).observe($("#agents"));
+setInterval(() => { if (agVisible && document.visibilityState === "visible") loadAgents().catch(() => {}); }, 10000);
+
+for (const load of [loadOverview, loadTools, loadAgents, loadExample, loadSheets, loadEvals])
   load().catch((e) => console.warn("Studio:", e.message));
 if (location.hash.length > 1) setTimeout(() => goTo(location.hash.slice(1)), 300);
