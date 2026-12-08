@@ -1,0 +1,34 @@
+# Dependabot: abre PR quando sai versão nova (ou correção de segurança) de um pacote NuGet ou de uma action.
+# Cada PR passa pelo CI e, se mexer no revisor/agentes, pelo eval com o modelo: atualização que piora a IA não entra.
+# Obs.: as bibliotecas JS embutidas no Studio (lib-three.js, lib-gsap.js, lib-lenis.js) são arquivos copiados,
+# não pacotes; a atualização delas é manual (veja src/AiKit.Studio/THIRD-PARTY-NOTICES.md).
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 5
+    labels: ["dependências"]
+    commit-message:
+      prefix: "deps"
+    groups:
+      # Pacotes da Microsoft que andam juntos (Extensions.AI, Hosting, etc.): um PR só
+      microsoft-extensions:
+        patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*"]
+      testes:
+        patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    labels: ["dependências"]
+    commit-message:
+      prefix: "ci"

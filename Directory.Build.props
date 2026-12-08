@@ -5,6 +5,33 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <Authors>Júlio Tite</Authors>
-    <Version>0.7.1</Version>
+    <Version>0.8.0</Version>
   </PropertyGroup>
+
+  <!-- Metadados dos pacotes publicados (GitHub Packages, workflow release.yml a cada tag vX.Y.Z) -->
+  <PropertyGroup>
+    <RepositoryUrl>https://github.com/julioTiTE/aikit</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/julioTiTE/aikit</PackageProjectUrl>
+    <PackageTags>ai;llm;rag;agents;mcp;aspnetcore;lgpd;ollama</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Source Link: quem depurar o pacote cai no código exato do commit publicado -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- Auditoria de dependências no restore (avisos NU1901-NU1904); vulnerabilidade alta ou crítica quebra o build -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Build reproduzível no CI (caminhos normalizados, mesmo binário para o mesmo commit) -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
 </Project>

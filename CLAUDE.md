@@ -39,3 +39,5 @@ dotnet run --project tools/AiKit.Eval -- --root <pasta> --revisor tools/AiKit.Ev
 ## Fluxo de trabalho
 Branch por funcionalidade → PR → CI (`.github/workflows/ci.yml`) verde → revisão do Júlio → merge.
 O eval com modelo (`eval.yml`) roda às segundas, em PR que mexe no revisor e manualmente.
+Publicação: subir `<Version>` num PR → merge → `git tag vX.Y.Z && git push origin vX.Y.Z` (`release.yml` testa,
+empacota, atesta e publica no GitHub Packages). CodeQL e auditoria NuGet rodam no CI; Dependabot abre PRs às segundas.

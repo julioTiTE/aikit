@@ -26,6 +26,11 @@ jobs:
       - name: Compilar
         run: dotnet build AiKit.slnx -c Release --no-restore
 
+      # Dependências com vulnerabilidade conhecida (inclui as indiretas). Alta ou crítica já quebra no restore
+      # (NU1903/NU1904 no Directory.Build.props); aqui a lista completa fica no log da execução.
+      - name: Dependências vulneráveis
+        run: dotnet list AiKit.slnx package --vulnerable --include-transitive
+
       - name: Testes
         run: dotnet test AiKit.slnx -c Release --no-build --logger "trx;LogFileName=testes.trx" --results-directory testes
 

@@ -491,6 +491,56 @@ No exemplo:
 - `http://localhost:5280/agente.html`: consultas, roteador e o `agendar_retorno` fictício, com Aprovar e Recusar;
 - `http://localhost:5280/revisor.html`: pré-preenchimento.
 
+## 4.7 Automação de engenharia: publicação e segurança
+
+**Publicar uma versão** (os 7 pacotes de `src/` vão juntos):
+```bash
+# 1. suba <Version> no Directory.Build.props (ex.: 0.8.0) num PR e faça o merge
+git checkout main && git pull
+git tag v0.8.0
+git push origin v0.8.0        # dispara .github/workflows/release.yml
+```
+O workflow faz o seguinte:
+1. confere se a tag bate com o `<Version>`;
+2. compila e roda os testes;
+3. empacota (com símbolos e Source Link);
+4. gera o **atestado de origem** de cada pacote;
+5. publica no **GitHub Packages**;
+6. cria a **Release** com as notas geradas dos PRs.
+
+**Usar os pacotes num sistema.** O GitHub Packages pede login até para ler:
+1. Crie um token "classic" só com `read:packages` em github.com/settings/tokens.
+2. Guarde o token **fora** do código: variável de ambiente `GITHUB_PACKAGES_TOKEN`.
+3. Crie um `nuget.config` na raiz do sistema:
+```xml
+<configuration>
+  <packageSources>
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="aikit" value="https://nuget.pkg.github.com/julioTiTE/index.json" />
+  </packageSources>
+  <packageSourceCredentials>
+    <aikit>
+      <add key="Username" value="julioTiTE" />
+      <add key="ClearTextPassword" value="%GITHUB_PACKAGES_TOKEN%" />
+    </aikit>
+  </packageSourceCredentials>
+</configuration>
+```
+4. Instale: `dotnet add package AiKit.AspNetCore --version 0.8.0`.
+
+Se a rede corporativa bloquear `nuget.pkg.github.com`, baixe os `.nupkg` da página da Release e use uma pasta local como fonte.
+
+**Segurança automática:**
+
+| O quê | Quando | O que faz |
+| --- | --- | --- |
+| CodeQL (`codeql.yml`) | Cada PR, cada merge e toda quarta | Análise estática de C# e JavaScript com as regras `security-extended`. Os achados aparecem em Security → Code scanning e no PR |
+| Dependabot (`dependabot.yml`) | Segundas | PR com versões novas e correções de pacotes NuGet e actions. O CI e o eval barram atualização que quebra ou piora a IA |
+| Auditoria NuGet | Todo build | Vulnerabilidade **alta ou crítica** em dependência, mesmo indireta, quebra o build. O CI também lista todas no log |
+| Atestado de origem | Cada Release | `gh attestation verify <pacote>.nupkg -R julioTiTE/aikit` prova que o pacote saiu deste repositório |
+
+Como relatar uma vulnerabilidade: veja [SECURITY.md](SECURITY.md).
+
 ## 5. Roteiro: um piloto por sistema
 
 | # | Sistema | Funcionalidade | Usa do kit | Risco LGPD |
