@@ -248,6 +248,8 @@ public class AgentesConferenciaTests
         Assert.Single(r.Proposals);
         Assert.Contains("08/12/2026", modelo.Sistema);
         Assert.Contains("2026-12-08", modelo.Sistema);
+        Assert.Contains("sexta-feira = 2026-12-11", modelo.Sistema);   // o código calcula a semana; o modelo não conta
+        Assert.Contains("amanhã, quarta-feira = 2026-12-09", modelo.Sistema);
     }
 
     [Fact]

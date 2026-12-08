@@ -78,8 +78,11 @@ public sealed class AgentRunner(
         var instructions = route?.Route.Instructions is { Length: > 0 } extra ? o.Instructions + "\n\n" + extra : o.Instructions;
         // Sem a data de hoje, "amanhã" vira qualquer data (o modelo não tem relógio)
         var br = CultureInfo.GetCultureInfo("pt-BR");
+        // Modelos erram conta de calendário ("sexta-feira" virou o dia errado no eval): o código calcula os próximos dias
+        var dias = string.Join("; ", Enumerable.Range(1, 7).Select(i => today.AddDays(i))
+            .Select(d => $"{(d == today.AddDays(1) ? "amanhã, " : "")}{d.ToString("dddd", br)} = {d:yyyy-MM-dd}"));
         instructions += $"\n\nHoje é {now.ToString("dddd", br)}, {now:dd/MM/yyyy} (AAAA-MM-DD: {now:yyyy-MM-dd}). " +
-                        "Converta datas relativas (amanhã, sexta-feira, semana que vem) para AAAA-MM-DD a partir de hoje. " +
+                        $"Próximos dias: {dias}. Use esta lista para datas relativas (amanhã, sexta-feira); não calcule. " +
                         "Nos argumentos das ações, use só o que o operador disse ou o que uma consulta devolveu; se faltar algo, pergunte.";
         var messages = new List<ChatMessage> { new(ChatRole.System, instructions) };
         foreach (var turn in (history ?? []).TakeLast(Math.Max(0, o.HistoryTurns)))
