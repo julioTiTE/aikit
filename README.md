@@ -358,12 +358,16 @@ app.MapAiKitStudio();          // /aikit/studio
 |---|---|
 | Visão geral | Servidor de IA no ar (e se o modelo configurado está instalado), modelos, LGPD, módulos ligados, status do assistente, 👍/👎 e os últimos 👎 |
 | Ferramentas | As ferramentas registradas (as mesmas do MCP), com formulário para rodar cada uma e ver resultado e tempo |
+| Agentes | Trilhas de execução (rota → consultas → proposta ou barrada), propostas aprovadas/recusadas/vencidas, taxa de aprovação por ação e por especialista. Só metadados: nunca mensagens, argumentos ou o texto das propostas |
 | Revisor | "A IA extrai, o código decide" ao vivo: fatos em JSON, campos e texto → o que foi extraído e o que o código apontou |
 | Evals | Gráfico e tabela das rodadas do AiKit.Eval (F1 do revisor, acerto do assistente) |
 
 - **Acesso:** com `Policy`, exige a política de autorização do sistema; sem `Policy`, só abre na própria máquina (localhost).
 - Rodar ferramentas pelo Studio é auditado (quem, qual, tempo), sem os argumentos.
 - Tudo é opcional: cada aba mostra o que o sistema registrou.
+- **Agentes:** `AddAiKitAgents` registra um `IAgentActivity` em memória (últimas 200 execuções e 500 propostas).
+  Taxa de aprovação = aprovadas pelo operador ÷ decididas (vencidas contam como não aprovadas). Para guardar em
+  banco, registre o seu `IAgentActivity` antes do `AddAiKitAgents`.
 - No exemplo: `http://localhost:5280/aikit/studio/`.
 - **Experiência 3D (scrollytelling):** a câmera orbita o reator central conforme a rolagem; cada aba é uma estação em
   volta do núcleo, com painéis de vidro que inclinam com o mouse, mira de precisão, números que "decodificam" e

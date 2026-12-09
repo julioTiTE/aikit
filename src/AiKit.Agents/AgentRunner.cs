@@ -37,7 +37,8 @@ public sealed class AgentRunner(
     IEnumerable<IAssistantToolset> toolsets,
     IEnumerable<IAgentActionSet> actionSets,
     ILogger<AgentRunner> log,
-    TimeProvider? clock = null)
+    TimeProvider? clock = null,
+    IAgentActivity? activity = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -111,7 +112,20 @@ public sealed class AgentRunner(
         log.LogInformation("Agente: {User} · rota {Route} · {Steps} passo(s) · {Proposals} proposta(s) · {Ms} ms",
             user, route?.Route.Name ?? "geral", steps.Count, proposed.Count, total.ElapsedMilliseconds);
 
-        return new AgentReply(text, route?.Route.Name, route?.Score, proposed.Select(PendingActionView.From).ToList(), steps.ToList(), total.ElapsedMilliseconds);
+        var trail = steps.ToList();
+        if (activity is not null)
+        {
+            // Para o Studio: só metadados (nunca a mensagem, os argumentos ou o resumo da proposta)
+            var outcome = proposed.Count > 0 ? "proposta"
+                        : run.Blocked is not null ? "barrada"
+                        : trail.Any(s => s.Kind == "consulta") ? "consulta"
+                        : "resposta";
+            foreach (var p in proposed) activity.Proposed(p, route?.Route.Name);
+            activity.Run(new AgentRunRecord(PendingAction.NewId(), _clock.GetUtcNow(), user, route?.Route.Name, route?.Score,
+                trail, proposed.Select(p => p.Id).ToList(), outcome, total.ElapsedMilliseconds));
+        }
+
+        return new AgentReply(text, route?.Route.Name, route?.Score, proposed.Select(PendingActionView.From).ToList(), trail, total.ElapsedMilliseconds);
     }
 
     private DateTimeOffset Local(AgentOptions o)
@@ -152,11 +166,13 @@ public sealed class AgentRunner(
             var args = new AIFunctionArguments(pending.Arguments.ToDictionary(kv => kv.Key, kv => (object?)kv.Value));
             var result = await action.Function.InvokeAsync(args, ct);
             log.LogInformation("Agente: {User} aprovou {Action} · executada em {Ms} ms", user, action.Name, sw.ElapsedMilliseconds);
+            activity?.Decided(pending.Id, "aprovada", _clock.GetUtcNow(), sw.ElapsedMilliseconds);
             return new(true, "Feito: " + pending.Summary, AssistantTools.ResultText(result), sw.ElapsedMilliseconds);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.LogError("Agente: {User} aprovou {Action}, mas a execução falhou ({Error})", user, action.Name, ex.GetType().Name);
+            activity?.Decided(pending.Id, "falhou", _clock.GetUtcNow(), sw.ElapsedMilliseconds);
             return new(false, "A ação foi aprovada, mas falhou ao executar. Nada foi alterado pelo agente; confira no sistema.", null, sw.ElapsedMilliseconds);
         }
     }
@@ -164,7 +180,11 @@ public sealed class AgentRunner(
     public bool Reject(string id, string user)
     {
         var pending = approvals.Take(id, user, _clock.GetUtcNow());
-        if (pending is not null) log.LogInformation("Agente: {User} recusou {Action}", user, pending.Action);
+        if (pending is not null)
+        {
+            log.LogInformation("Agente: {User} recusou {Action}", user, pending.Action);
+            activity?.Decided(pending.Id, "recusada", _clock.GetUtcNow());
+        }
         return pending is not null;
     }
 

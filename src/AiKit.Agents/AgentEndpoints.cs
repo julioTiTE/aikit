@@ -33,6 +33,7 @@ public static class AgentEndpoints
         services.AddAntiforgery();
         services.TryAddSingleton<IApprovalStore, InMemoryApprovalStore>();
         services.TryAddSingleton<SemanticRouter>();
+        services.TryAddSingleton<IAgentActivity>(_ => new InMemoryAgentActivity());   // estação Agentes do Studio
         services.TryAddScoped<AgentRunner>();
         return services;
     }

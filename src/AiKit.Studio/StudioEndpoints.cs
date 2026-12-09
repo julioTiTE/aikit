@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text.Json;
 using AiKit.AspNetCore;
 using AiKit.Core;
+using AiKit.Agents;
 using AiKit.Extract;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -70,6 +71,7 @@ public static class StudioEndpoints
         group.MapPost("/api/review", ReviewAsync);
         group.MapPost("/api/sheets/check", CheckSheet);
         group.MapGet("/api/sheets", ListSheets);
+        group.MapGet("/api/agents", AgentsInfo);
         group.MapGet("/api/evals", (IOptions<StudioOptions> so, IHostEnvironment env) =>
         {
             var folder = so.Value.EvalResultsFolder;
@@ -129,6 +131,7 @@ public static class StudioEndpoints
                 reviewer = Has<IChatClient>(sp),
                 tools = sp.GetServices<IAssistantToolset>().Any(),
                 mcp = AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "AiKit.Mcp"),
+                agents = Has<AgentRunner>(sp),
             },
         });
     }
@@ -271,6 +274,28 @@ public static class StudioEndpoints
             kinds = schema?.Fields.GroupBy(f => f.Kind.ToString().ToLowerInvariant()).ToDictionary(g => g.Key, g => g.Count()),
             evidence = schema?.Evidence ?? false,
             prompt = schema is null ? null : Extractor.BuildInstructions(schema),
+        });
+    }
+
+    /// <summary>
+    /// Estação Agentes: trilhas das execuções, propostas e decisões, taxa de aprovação. Só metadados:
+    /// quem, rota, passos, ação, status e tempo (nunca mensagens, argumentos ou o resumo das propostas).
+    /// </summary>
+    private static IResult AgentsInfo(IServiceProvider sp)
+    {
+        if (sp.GetService<IAgentActivity>() is not { } activity)
+            return Results.Ok(new { enabled = false });
+        var o = sp.GetService<IOptions<AgentOptions>>()?.Value ?? new AgentOptions();
+        var actions = sp.GetServices<IAgentActionSet>().SelectMany(s => s.Actions)
+            .Select(a => new { name = a.Name, grounded = a.Grounded, futureDates = a.FutureDates, validates = a.Validate is not null });
+        return Results.Ok(new
+        {
+            enabled = true,
+            router = sp.GetService<SemanticRouter>()?.Enabled ?? false,
+            routes = o.Routes.Select(r => new { r.Name, r.Description, tools = r.Tools }),
+            actions,
+            approvalMinutes = o.ApprovalMinutes,
+            activity = activity.Snapshot(DateTimeOffset.UtcNow, 25),
         });
     }
 

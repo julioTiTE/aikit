@@ -20,6 +20,7 @@
   <nav class="tabs" aria-label="Seções do Studio">
     <a href="#overview" data-station="overview">Visão geral</a>
     <a href="#tools"    data-station="tools">Ferramentas</a>
+    <a href="#agents"   data-station="agents">Agentes</a>
     <a href="#review"   data-station="review">Revisor</a>
     <a href="#evals"    data-station="evals">Evals</a>
   </nav>
@@ -97,12 +98,58 @@
     </div>
   </section>
 
+  <!-- ═══════════ AGENTES ═══════════ -->
+  <section class="station" id="agents" data-station="agents" aria-labelledby="h-agents">
+    <div class="station-inner">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">03 · Agentes</p>
+          <h2 class="h1" id="h-agents">Consultam sozinhos, alteram só com você</h2>
+          <p class="muted" id="agInfo">Carregando…</p>
+        </div>
+        <button type="button" class="btn small ghost" id="agRefresh">Atualizar</button>
+      </div>
+      <article class="card glass" aria-live="polite">
+        <div class="stats">
+          <div class="stat"><b id="agRuns">–</b><span>execuções</span></div>
+          <div class="stat"><b id="agProps">–</b><span>propostas</span></div>
+          <div class="stat"><b id="agRate">–</b><span>taxa de aprovação</span></div>
+          <div class="stat"><b id="agBlocked">–</b><span>barradas (perguntou em vez de inventar)</span></div>
+        </div>
+        <div class="stack" id="agStack" role="img" aria-label="Decisões das propostas"></div>
+        <div class="legend" id="agLegend"></div>
+        <p class="muted small">Taxa de aprovação = aprovadas pelo operador ÷ decididas (aprovadas, recusadas, vencidas e falhas na execução). Só metadados: a estação nunca mostra mensagens, argumentos ou o conteúdo das propostas.</p>
+      </article>
+      <div class="grid two">
+        <article class="card glass">
+          <h3>Por ação</h3>
+          <div class="table-wrap"><table class="runs"><thead><tr><th>Ação</th><th>Propostas</th><th>Aprovadas</th><th>Recusadas</th><th>Vencidas</th><th>Taxa</th></tr></thead><tbody id="agActions"></tbody></table></div>
+          <p class="muted small" id="agRules"></p>
+        </article>
+        <article class="card glass">
+          <h3>Por especialista</h3>
+          <div class="chips" id="agRoutes"></div>
+          <h3 class="gap">Como terminaram</h3>
+          <div class="chips" id="agOutcomes"></div>
+        </article>
+      </div>
+      <article class="card glass">
+        <h3>Trilhas recentes</h3>
+        <ol class="trails" id="agTrails"></ol>
+      </article>
+      <article class="card glass">
+        <h3>Propostas recentes</h3>
+        <div class="table-wrap"><table class="runs"><thead><tr><th>Criada</th><th>Ação</th><th>Quem pediu</th><th>Especialista</th><th>Status</th><th>Decidida</th><th>Execução</th></tr></thead><tbody id="agProposals"></tbody></table></div>
+      </article>
+    </div>
+  </section>
+
   <!-- ═══════════ REVISOR ═══════════ -->
   <section class="station" id="review" data-station="review" aria-labelledby="h-review">
     <div class="station-inner">
       <div class="hero">
         <div>
-          <p class="eyebrow">03 · Revisor de formulário</p>
+          <p class="eyebrow">04 · Revisor de formulário</p>
           <h2 class="h1" id="h-review">A IA extrai, o código decide</h2>
           <p class="muted">O modelo só lê o texto e preenche os fatos (opção, sim/não, número, data, trecho). Tudo é validado; a comparação com os campos é código C#. Edite a folha aqui, confira o prompt e baixe o JSON para o sistema.</p>
         </div>
@@ -147,7 +194,7 @@
     <div class="station-inner">
       <div class="hero">
         <div>
-          <p class="eyebrow">04 · Avaliação</p>
+          <p class="eyebrow">05 · Avaliação</p>
           <h2 class="h1" id="h-evals">A qualidade da IA, rodada a rodada</h2>
           <p class="muted" id="evFolder"></p>
         </div>

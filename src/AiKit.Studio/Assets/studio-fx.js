@@ -80,7 +80,7 @@ export async function start({ onMode = () => { } } = {}) {
 
   // ─────────────── trajetória da câmera (órbita ligada à rolagem) ───────────────
   // Cada estação fica num ângulo ao redor do reator. Vale para os dois fundos.
-  const ids = ["overview", "tools", "review", "evals"];
+  const ids = ["overview", "tools", "agents", "review", "evals"];
   let anchors = [];
   function measure() {
     const vh = innerHeight, top = (el) => el.getBoundingClientRect().top + scrollY;
@@ -88,7 +88,7 @@ export async function start({ onMode = () => { } } = {}) {
     ids.forEach((id, i) => {
       const el = document.getElementById(id);
       if (!el) return;
-      const a = { th: (i * Math.PI) / 2, r: 9.6, el: [0.32, -0.12, 0.38, 0.05][i], k: 1 };
+      const a = { th: (i * 2 * Math.PI) / ids.length, r: 9.6, el: [0.32, -0.12, 0.22, 0.38, 0.05].at(i), k: 1 };
       const y0 = top(el) - vh * 0.35, y1 = top(el) + el.offsetHeight - vh * 0.9;
       anchors.push({ ...a, y: y0 });
       if (y1 > y0 + 40) anchors.push({ ...a, y: y1 });   // segura a câmera enquanto a pessoa lê a estação
