@@ -40,7 +40,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 | `AiProviderFactory` | Troca Ollama ↔ OpenAI/Azure/Gemini só no appsettings | Seleção de fornecedores, LLMs |
 | `GovernanceChatClient` | Mascara CPF (com dígito), CNS, e-mail, telefone, CEP e nomes conhecidos **antes** de enviar; restaura na resposta (inclusive em streaming e nos argumentos das tools). Políticas: `Mask`, `RouteToLocal`, `Block` | LGPD aplicada a IA, governança, segurança |
 | `AuditChatClient` | Usuário, funcionalidade, modelo, tokens, latência, hash do prompt (não guarda o texto) | Observabilidade, custo, rastreabilidade |
-| OpenTelemetry | Traces/métricas GenAI padrão (Aspire, Jaeger, App Insights, Prometheus) | LLMOps |
+| `AiKit.Observability` | OpenTelemetry em uma linha: traces e métricas do modelo (latência, tokens), agentes, ferramentas, assistente e revisor, **sem dado pessoal**. Pilha pronta em `deploy/observability` (Jaeger, Prometheus, Grafana com painel) | Observabilidade, LLMOps, SRE |
 | `AiKit.Rag` | Chunking, embeddings, pgvector com HNSW, resposta **citando fontes**, limiar de relevância | RAG, embeddings, busca semântica, banco vetorial |
 | `AiKit.Extract` | **"A IA extrai, o código decide"** para qualquer texto: fatos de opção, sim/não, número, data e trecho, validados e ancorados no texto; comparação com o formulário em C# | Saída estruturada, extração de informação, guardrails |
 | `AiKit.Agents` | Agente que consulta sozinho e **altera só com aprovação humana** (propostas de uso único, por usuário, com prazo); roteador semântico por embeddings | Agentes, human-in-the-loop, router, guardrails |
@@ -365,6 +365,7 @@ app.MapAiKitStudio();          // /aikit/studio
 - **Acesso:** com `Policy`, exige a política de autorização do sistema; sem `Policy`, só abre na própria máquina (localhost).
 - Rodar ferramentas pelo Studio é auditado (quem, qual, tempo), sem os argumentos.
 - Tudo é opcional: cada aba mostra o que o sistema registrou.
+- **Telemetria:** com `AiKit:Observability:Enabled`, a visão geral mostra o chip "Telemetria" e os links para o Grafana e o Jaeger (`GrafanaUrl`, `JaegerUrl`).
 - **Agentes:** `AddAiKitAgents` registra um `IAgentActivity` em memória (últimas 200 execuções e 500 propostas).
   Taxa de aprovação = aprovadas pelo operador ÷ decididas (vencidas contam como não aprovadas). Para guardar em
   banco, registre o seu `IAgentActivity` antes do `AddAiKitAgents`.
@@ -491,13 +492,57 @@ app.MapAiKitAgents();                                          // /aikit/agente
 `suggestions`, com valores para os campos **vazios** que o relato já responde (`Filler`). O widget mostra
 "A IA pode preencher", com **Aplicar** e **Aplicar todas**. Usa a mesma extração, sem chamada extra à IA, e nada é aplicado sem o clique do operador.
 
+> **Ficha, UBS, `agendar_retorno`, gestação: só o laboratório do exemplo.** Tudo isso está em
+> `samples/AiKit.Sample.Api` (`SampleTools.cs`, `SampleActions.cs`) com dados fictícios, para testar o motor.
+> O `AiKit.Agents` não conhece ficha nem unidade: cada sistema registra **as próprias** consultas e ações
+> (SIVA: talvez agendar retorno; SAMU: talvez abrir ocorrência; SISPRO: outra coisa) e as próprias regras
+> (`grounded`, `futureDates`, `validate`). Nada do exemplo vai para outro sistema.
+
 No exemplo:
 - `http://localhost:5280/agente.html`: consultas, roteador e o `agendar_retorno` fictício, com Aprovar e Recusar;
 - `http://localhost:5280/revisor.html`: pré-preenchimento.
 
-## 4.7 Automação de engenharia: publicação e segurança
+## 4.7 Observabilidade (`AiKit.Observability` + `deploy/observability`)
 
-**Publicar uma versão** (os 7 pacotes de `src/` vão juntos):
+**Uma linha no sistema** (e `"AiKit": { "Observability": { "Enabled": true } }`):
+```csharp
+builder.Services.AddAiKitObservability(builder.Configuration);
+```
+```text
+sistema (.NET) ──OTLP──▶ OpenTelemetry Collector ──▶ Jaeger      (traces: o caminho de cada pedido)
+                              │ (filtro LGPD)     └─▶ Prometheus  (métricas) ──▶ Grafana (painel "AiKit")
+```
+
+**O que aparece:**
+- **Traces** (Jaeger): requisição → `aikit.agent.run` → chamada ao modelo (`chat qwen2.5:7b`) → `execute_tool` → HTTP para o Ollama, cada um com o tempo. Também `aikit.assistant.ask`, `aikit.rag.search`, `aikit.extract`, `aikit.agent.approve`.
+- **Métricas** (Grafana, painel "AiKit · IA do sistema"):
+  - modelo: latência p50/p95, tokens e chamadas por minuto (convenção `gen_ai.*`);
+  - agentes: execuções por desfecho (proposta, barrada, consulta, resposta, erro), decisões do operador e taxa de aprovação;
+  - ferramentas: chamadas, falhas e p95 por ferramenta e origem (agente, assistente, MCP, Studio);
+  - assistente e revisor: caminho das perguntas (documentos, cache, ferramenta, recusa), 👍, tempo da extração, pontos por gravidade;
+  - servidor: HTTP p95 por rota, chamadas ao Ollama, memória.
+
+**LGPD:** só metadados. Rótulos são nomes do código (ferramenta, ação, rota, desfecho), nunca texto, pergunta, argumento ou usuário.
+O conteúdo das mensagens fica fora (`EnableSensitiveData = false`, com teste), a query string é ocultada, e o coletor
+ainda apaga atributos `gen_ai.*` de conteúdo, por precaução.
+
+**Configuração** (`AiKit:Observability`): `Enabled`, `ServiceName`, `Endpoint` (padrão `http://localhost:4317`), `Protocol` (`grpc`/`http`),
+`SampleRatio`, `IgnorePaths` (o Studio e `/health` não viram trace), `Sources`/`Meters` extras do sistema, `GrafanaUrl`/`JaegerUrl` (links no Studio).
+Senha ou chave do coletor: variável `OTEL_EXPORTER_OTLP_HEADERS`, nunca no appsettings.
+
+**Rodando local** (precisa de Docker Desktop):
+```powershell
+cd deploy\observability
+docker compose up -d
+cd ..\..
+dotnet run --project samples/AiKit.Sample.Api --launch-profile observabilidade
+```
+Grafana em `http://localhost:3000` (abre direto no painel), Jaeger em `http://localhost:16686`, Prometheus em `http://localhost:9090`.
+O workflow `observabilidade.yml` sobe a pilha no CI e confere que traces e métricas chegam de ponta a ponta.
+
+## 4.8 Automação de engenharia: publicação e segurança
+
+**Publicar uma versão** (os 8 pacotes de `src/` vão juntos):
 ```bash
 # 1. suba <Version> no Directory.Build.props (ex.: 0.8.0) num PR e faça o merge
 git checkout main && git pull

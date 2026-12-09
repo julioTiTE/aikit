@@ -40,18 +40,40 @@ public sealed class AssistantEngine(
     ILogger<AssistantEngine> log,
     IEnumerable<IAssistantToolset> toolsets)
 {
+    /// <summary>
+    /// Responde em eventos (stage, sources, token, done, error). Telemetria: um span "aikit.assistant.ask" e o
+    /// caminho seguido (documentos, cache, ferramenta, recusa, conversa, invalida, erro), nunca a pergunta.
+    /// </summary>
     public async IAsyncEnumerable<AssistantEvent> AskAsync(
         string question, string? stage, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        using var span = AiKitTelemetry.Start("aikit.assistant.ask");
+        var path = new AskPath();
+        await foreach (var e in AskCoreAsync(question, stage, path, ct).WithCancellation(ct))
+            yield return e;
+        span?.SetTag("aikit.path", path.Value);
+        var tags = new TagList { { "path", path.Value } };
+        AiKitTelemetry.AssistantQuestions.Add(1, tags);
+        AiKitTelemetry.AssistantDuration.Record(sw.Elapsed, tags);
+    }
+
+    private sealed class AskPath { public string Value = "erro"; }
+
+    private async IAsyncEnumerable<AssistantEvent> AskCoreAsync(
+        string question, string? stage, AskPath path, [EnumeratorCancellation] CancellationToken ct = default)
     {
         var o = options.Value;
         question = (question ?? "").Trim();
         if (question.Length == 0)
         {
+            path.Value = "invalida";
             yield return Error("Digite sua dúvida.");
             yield break;
         }
         if (question.Length > o.MaxQuestionLength)
         {
+            path.Value = "invalida";
             yield return Error($"A pergunta pode ter no máximo {o.MaxQuestionLength} caracteres. Não cole dados pessoais aqui.");
             yield break;
         }
@@ -59,6 +81,7 @@ public sealed class AssistantEngine(
         // 0. Conversa ("oi", "obrigado"): resposta pronta, sem modelo e sem busca
         if (o.SmallTalk && SmallTalkKind(question) is { } kind)
         {
+            path.Value = "conversa";
             yield return new AssistantEvent("token", kind == "thanks" ? o.ThanksReply : o.SmallTalkReply);
             yield return new AssistantEvent("done", new { refusal = true, smallTalk = true });
             yield break;
@@ -88,6 +111,7 @@ public sealed class AssistantEngine(
             }
             if (used is not null)
             {
+                path.Value = "ferramenta";
                 yield return new AssistantEvent("token", used.Text);
                 yield return new AssistantEvent("done", new { refusal = false, tool = used.Names });
                 yield break;
@@ -117,6 +141,7 @@ public sealed class AssistantEngine(
         }
         if (hit is not null)
         {
+            path.Value = "cache";
             if (o.Sources != SourceDisplay.None && hit.Sources.Count > 0)
                 yield return new AssistantEvent("sources", hit.Sources);
             yield return new AssistantEvent("token", hit.Answer);
@@ -190,6 +215,7 @@ public sealed class AssistantEngine(
         if (cacheable && !refusal && !vector.IsEmpty && text.Trim().Length > 0)
             cache.Store(masked, stage, vector, text, shownSources);
 
+        path.Value = refusal ? "recusa" : "documentos";
         yield return new AssistantEvent("done", new { refusal });
     }
 

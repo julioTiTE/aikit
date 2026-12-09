@@ -1,3 +1,4 @@
+using AiKit.Core;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -61,6 +62,8 @@ public sealed class Extractor(IChatClient chat, IPiiRedactor redactor, ILogger<E
         using (slot)
         {
             var sw = Stopwatch.StartNew();
+            using var span = AiKitTelemetry.Start("aikit.extract");
+            span?.SetTag("aikit.extract.fields", schema.Fields.Count);
             var messages = new List<ChatMessage>
             {
                 new(ChatRole.System, BuildInstructions(schema)),
@@ -72,8 +75,19 @@ public sealed class Extractor(IChatClient chat, IPiiRedactor redactor, ILogger<E
                 MaxOutputTokens = o.MaxOutputTokens ?? Math.Max(200, 40 + schema.Fields.Count * (schema.Evidence ? 70 : 30)),
                 ResponseFormat = ChatResponseFormat.Json,
             };
-            var response = await chat.GetResponseAsync(messages, chatOptions, ct);
+            ChatResponse response;
+            try { response = await chat.GetResponseAsync(messages, chatOptions, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                span.Fail(ex);
+                AiKitTelemetry.ExtractDuration.Record(sw.Elapsed, new TagList { { "ok", false } });
+                throw;
+            }
             var (values, discarded) = Parse(response.Text, schema, masked);
+            AiKitTelemetry.ExtractDuration.Record(sw.Elapsed, new TagList { { "ok", true } });
+            if (discarded.Count > 0) AiKitTelemetry.ExtractDiscarded.Add(discarded.Count);
+            span?.SetTag("aikit.extract.values", values.Count);
+            span?.SetTag("aikit.extract.discarded", discarded.Count);
             // Auditoria sem conteúdo: só quantos fatos e quanto tempo (o texto pode ter dado pessoal)
             log.LogInformation("Extração: {Count}/{Total} fato(s) em {Ms} ms ({Discarded} descartado(s))",
                 values.Count, schema.Fields.Count, sw.ElapsedMilliseconds, discarded.Count);

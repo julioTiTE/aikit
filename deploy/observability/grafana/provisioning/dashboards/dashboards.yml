@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: aikit
+    folder: AiKit
+    type: file
+    disableDeletion: true
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/dashboards

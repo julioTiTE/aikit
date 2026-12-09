@@ -201,6 +201,24 @@ public sealed partial class RagService(
     /// </summary>
     public async Task<IReadOnlyList<RagSource>> SearchAsync(string question, CancellationToken ct = default)
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        using var span = AiKitTelemetry.Start("aikit.rag.search");
+        var mode = _o.Search == SearchMode.Hybrid && store is IKeywordSearch ? "hibrida" : "vetor";
+        span?.SetTag("aikit.search.mode", mode);
+        try
+        {
+            var found = await SearchCoreAsync(question, ct);
+            span?.SetTag("aikit.search.hits", found.Count);
+            return found;
+        }
+        finally
+        {
+            AiKitTelemetry.RagSearchDuration.Record(sw.Elapsed, new System.Diagnostics.TagList { { "mode", mode } });
+        }
+    }
+
+    private async Task<IReadOnlyList<RagSource>> SearchCoreAsync(string question, CancellationToken ct)
+    {
         var query = CleanQuery(question);
         var q = await embeddings.GenerateAsync([query], cancellationToken: ct);
         var vector = q[0].Vector;

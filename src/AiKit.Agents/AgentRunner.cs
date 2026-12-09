@@ -1,3 +1,4 @@
+using AiKit.Core;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -48,6 +49,7 @@ public sealed class AgentRunner(
     {
         var o = options.Value;
         var total = Stopwatch.StartNew();
+        using var span = AiKitTelemetry.Start("aikit.agent.run");
         var steps = new ConcurrentQueue<AgentStep>();
         var proposals = new ConcurrentQueue<PendingAction>();
         message = message.Trim();
@@ -95,7 +97,17 @@ public sealed class AgentRunner(
         if (tools.Count > 0) { chatOptions.Tools = tools; chatOptions.ToolMode = ChatToolMode.Auto; }
 
         sw.Restart();
-        var response = await chat.GetResponseAsync(messages, chatOptions, ct);
+        ChatResponse response;
+        try { response = await chat.GetResponseAsync(messages, chatOptions, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Modelo fora do ar ou falha no meio: entra nos painéis como desfecho "erro" (só o tipo da exceção)
+            var failed = new TagList { { "route", route?.Route.Name ?? "geral" }, { "outcome", "erro" } };
+            AiKitTelemetry.AgentRuns.Add(1, failed);
+            AiKitTelemetry.AgentDuration.Record(total.Elapsed, failed);
+            span.Fail(ex);
+            throw;
+        }
         steps.Enqueue(new AgentStep("modelo", "resposta", sw.ElapsedMilliseconds, true));
 
         var proposed = proposals.ToList();
@@ -113,13 +125,25 @@ public sealed class AgentRunner(
             user, route?.Route.Name ?? "geral", steps.Count, proposed.Count, total.ElapsedMilliseconds);
 
         var trail = steps.ToList();
+        var outcome = proposed.Count > 0 ? "proposta"
+                    : run.Blocked is not null ? "barrada"
+                    : trail.Any(s => s.Kind == "consulta") ? "consulta"
+                    : "resposta";
+
+        // Telemetria (OpenTelemetry): especialista, desfecho e contagens. Nunca a mensagem nem os argumentos.
+        var routeName = route?.Route.Name ?? "geral";
+        var tags = new TagList { { "route", routeName }, { "outcome", outcome } };
+        AiKitTelemetry.AgentRuns.Add(1, tags);
+        AiKitTelemetry.AgentDuration.Record(total.Elapsed, tags);
+        span?.SetTag("aikit.route", routeName);
+        span?.SetTag("aikit.route.score", route?.Score);
+        span?.SetTag("aikit.outcome", outcome);
+        span?.SetTag("aikit.proposals", proposed.Count);
+        span?.SetTag("aikit.steps", trail.Count);
+
         if (activity is not null)
         {
             // Para o Studio: só metadados (nunca a mensagem, os argumentos ou o resumo da proposta)
-            var outcome = proposed.Count > 0 ? "proposta"
-                        : run.Blocked is not null ? "barrada"
-                        : trail.Any(s => s.Kind == "consulta") ? "consulta"
-                        : "resposta";
             foreach (var p in proposed) activity.Proposed(p, route?.Route.Name);
             activity.Run(new AgentRunRecord(PendingAction.NewId(), _clock.GetUtcNow(), user, route?.Route.Name, route?.Score,
                 trail, proposed.Select(p => p.Id).ToList(), outcome, total.ElapsedMilliseconds));
@@ -161,18 +185,23 @@ public sealed class AgentRunner(
         if (action is null) return new(false, "Esta ação não está mais disponível.", null, 0);
 
         var sw = Stopwatch.StartNew();
+        using var span = AiKitTelemetry.Start("aikit.agent.approve");
+        span?.SetTag("aikit.action", action.Name);
         try
         {
             var args = new AIFunctionArguments(pending.Arguments.ToDictionary(kv => kv.Key, kv => (object?)kv.Value));
             var result = await action.Function.InvokeAsync(args, ct);
             log.LogInformation("Agente: {User} aprovou {Action} · executada em {Ms} ms", user, action.Name, sw.ElapsedMilliseconds);
             activity?.Decided(pending.Id, "aprovada", _clock.GetUtcNow(), sw.ElapsedMilliseconds);
+            Decision(action.Name, "aprovada");
             return new(true, "Feito: " + pending.Summary, AssistantTools.ResultText(result), sw.ElapsedMilliseconds);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.LogError("Agente: {User} aprovou {Action}, mas a execução falhou ({Error})", user, action.Name, ex.GetType().Name);
             activity?.Decided(pending.Id, "falhou", _clock.GetUtcNow(), sw.ElapsedMilliseconds);
+            Decision(action.Name, "falhou");
+            span.Fail(ex);
             return new(false, "A ação foi aprovada, mas falhou ao executar. Nada foi alterado pelo agente; confira no sistema.", null, sw.ElapsedMilliseconds);
         }
     }
@@ -184,9 +213,13 @@ public sealed class AgentRunner(
         {
             log.LogInformation("Agente: {User} recusou {Action}", user, pending.Action);
             activity?.Decided(pending.Id, "recusada", _clock.GetUtcNow());
+            Decision(pending.Action, "recusada");
         }
         return pending is not null;
     }
+
+    private static void Decision(string action, string status) =>
+        AiKitTelemetry.AgentDecisions.Add(1, new TagList { { "action", action }, { "status", status } });
 
     /// <summary>Ferramenta de leitura: executa e anota o passo (nome e tempo, nunca os argumentos).</summary>
     private sealed class TracedTool(AIFunction inner, ConcurrentQueue<AgentStep> steps, RunContext run) : AIFunction
@@ -204,11 +237,13 @@ public sealed class AgentRunner(
                 var result = await inner.InvokeAsync(arguments, cancellationToken);
                 run.Heard(AssistantTools.ResultText(result));   // o que a consulta trouxe pode virar argumento de uma ação
                 steps.Enqueue(new AgentStep("consulta", Name, sw.ElapsedMilliseconds, true));
+                AssistantTools.Measure(Name, "agente", true, sw.Elapsed);
                 return result;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 steps.Enqueue(new AgentStep("consulta", Name, sw.ElapsedMilliseconds, false));
+                AssistantTools.Measure(Name, "agente", false, sw.Elapsed);
                 return "Não consegui consultar o sistema agora.";
             }
         }

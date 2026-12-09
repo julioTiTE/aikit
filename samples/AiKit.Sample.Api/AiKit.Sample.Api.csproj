@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\AiKit.Mcp\AiKit.Mcp.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Studio\AiKit.Studio.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Agents\AiKit.Agents.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Observability\AiKit.Observability.csproj" />
   </ItemGroup>
 
   <ItemGroup>

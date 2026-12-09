@@ -1,0 +1,56 @@
+# OpenTelemetry Collector: recebe do AiKit (OTLP), filtra e distribui.
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 400
+    spike_limit_mib: 100
+
+  # LGPD, defesa em profundidade: o AiKit já não manda conteúdo (EnableSensitiveData = false), mas se
+  # algum sistema ligar por engano, mensagens, argumentos e query strings morrem aqui, antes de gravar.
+  attributes/lgpd:
+    actions:
+      - { key: gen_ai.input.messages, action: delete }
+      - { key: gen_ai.output.messages, action: delete }
+      - { key: gen_ai.system_instructions, action: delete }
+      - { key: gen_ai.tool.call.arguments, action: delete }
+      - { key: gen_ai.tool.call.result, action: delete }
+      - { key: gen_ai.prompt, action: delete }
+      - { key: gen_ai.completion, action: delete }
+      - { key: url.query, action: delete }
+      - { key: enduser.id, action: delete }
+  filter/lgpd:
+    error_mode: ignore
+    traces:
+      spanevent:
+        - 'IsMatch(name, "^gen_ai\\.")'   # eventos com o texto das mensagens (versões antigas da convenção)
+
+  batch: {}
+
+exporters:
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls: { insecure: true }
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion: { enabled: true }   # service_name etc. viram rótulos (filtro por sistema no Grafana)
+
+extensions:
+  health_check: { endpoint: 0.0.0.0:13133 }
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/lgpd, filter/lgpd, batch]
+      exporters: [otlp/jaeger]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]

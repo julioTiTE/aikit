@@ -111,8 +111,11 @@ public static class StudioEndpoints
     }
 
     // ============================== visão geral ==============================
-    private static IResult Info(IServiceProvider sp, IOptions<StudioOptions> so, IHostEnvironment env)
+    private static IResult Info(IServiceProvider sp, IOptions<StudioOptions> so, IHostEnvironment env, IConfiguration config)
     {
+        // Observabilidade (AiKit.Observability): lida da configuração, sem depender do pacote
+        var obs = config.GetSection("AiKit:Observability");
+        static string? Link(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u.ToString() : null;
         var kit = sp.GetService<IOptions<AiKitOptions>>()?.Value;
         var version = typeof(StudioEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
             .InformationalVersion.Split('+')[0];
@@ -132,7 +135,9 @@ public static class StudioEndpoints
                 tools = sp.GetServices<IAssistantToolset>().Any(),
                 mcp = AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "AiKit.Mcp"),
                 agents = Has<AgentRunner>(sp),
+                observability = obs.GetValue<bool>("Enabled"),
             },
+            observability = new { grafana = Link(obs["GrafanaUrl"]), jaeger = Link(obs["JaegerUrl"]) },
         });
     }
 
@@ -222,15 +227,21 @@ public static class StudioEndpoints
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var sw = Stopwatch.StartNew();
         var log = loggers.CreateLogger("AiKit.Studio");
+        using var span = AiKitTelemetry.Start("aikit.tool " + function.Name);
+        span?.SetTag("aikit.tool", function.Name);
+        span?.SetTag("aikit.origin", "studio");
         try
         {
             var result = await function.InvokeAsync(new AIFunctionArguments(values) { Services = sp }, timeout.Token);
+            AssistantTools.Measure(function.Name, "studio", true, sw.Elapsed);
             // Auditoria sem os argumentos (podem ter dado pessoal)
             log.LogInformation("Studio: {User} rodou a ferramenta {Tool} em {Ms} ms", User(http), function.Name, sw.ElapsedMilliseconds);
             return Results.Ok(new { ok = true, ms = sw.ElapsedMilliseconds, result = AssistantTools.ResultText(result) });
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
+            AssistantTools.Measure(function.Name, "studio", false, sw.Elapsed);
+            span.Fail(ex);
             log.LogWarning(ex, "Studio: a ferramenta {Tool} falhou", function.Name);
             return Results.Ok(new { ok = false, ms = sw.ElapsedMilliseconds, result = "A ferramenta falhou: " + ex.GetType().Name });
         }

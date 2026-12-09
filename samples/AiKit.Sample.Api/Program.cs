@@ -4,6 +4,7 @@ using AiKit.Core.Governance;
 using AiKit.Agents;
 using AiKit.AspNetCore;
 using AiKit.Mcp;
+using AiKit.Observability;
 using AiKit.Rag;
 using AiKit.Sample.Api;
 using AiKit.Studio;
@@ -23,6 +24,9 @@ builder.Services.AddAiKitReview(builder.Configuration);   // revisão em segundo
 builder.Services.AddAiKitAssistantTools(SampleActions.Consultas.OfType<AIFunction>(), "retorno", "retornos", "agenda");
 builder.Services.AddAiKitAgents(builder.Configuration);
 builder.Services.AddAiKitAgentActions(SampleActions.All);
+// Traces e métricas (OpenTelemetry → coletor → Jaeger/Prometheus/Grafana). Liga com AiKit:Observability:Enabled
+// ou com o perfil "observabilidade"; a pilha local está em deploy/observability (docker compose).
+builder.Services.AddAiKitObservability(builder.Configuration);
 
 var app = builder.Build();
 

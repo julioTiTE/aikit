@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using AiKit.Core;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -27,6 +29,14 @@ public interface IAssistantToolset
 
 public static class AssistantTools
 {
+    /// <summary>Métrica de uma chamada de ferramenta: nome, origem (agente, assistente, mcp, studio), se deu certo e o tempo.</summary>
+    public static void Measure(string tool, string origin, bool ok, TimeSpan elapsed)
+    {
+        var tags = new TagList { { "tool", tool }, { "origin", origin }, { "ok", ok } };
+        AiKitTelemetry.ToolCalls.Add(1, tags);
+        AiKitTelemetry.ToolDuration.Record(elapsed, tags);
+    }
+
     /// <summary>A pergunta cita alguma destas palavras? Ignora acentos e maiúsculas; compara palavra inteira.</summary>
     public static bool Mentions(string? text, params string[] words)
     {
@@ -107,12 +117,15 @@ internal sealed class CapturingFunction(AIFunction inner, ToolCapture capture, I
     protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
     {
         object? result;
+        var sw = Stopwatch.StartNew();
         try
         {
             result = await inner.InvokeAsync(arguments, cancellationToken);
+            AssistantTools.Measure(Name, "assistente", true, sw.Elapsed);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            AssistantTools.Measure(Name, "assistente", false, sw.Elapsed);
             log.LogError(ex, "Assistente IA: falha na ferramenta {Tool}", Name);
             result = "Não consegui consultar o sistema agora. Tente de novo em instantes.";
         }
