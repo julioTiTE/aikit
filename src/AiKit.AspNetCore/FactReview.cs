@@ -1,3 +1,4 @@
+using AiKit.Core;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Reflection;
@@ -158,6 +159,7 @@ public static class FactReviewExtensions
                 return await scope.ServiceProvider.GetRequiredService<Extractor>().ExtractAsync(schema, text, ct: token);
             }, ct);
 
+            AiKitTelemetry.ReviewRequests.Add(1, new System.Diagnostics.TagList { { "sheet", sheet }, { "cached", cached } });
             var findings = FactChecker.Decide(schema, extracted, fields);
             // A mesma extração serve para pré-preencher os campos vazios (o operador confirma no widget)
             var suggestions = Filler.Suggest(schema, extracted.Values, FactChecker.ToForm(fields));

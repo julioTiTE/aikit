@@ -32,3 +32,15 @@ updates:
     labels: ["dependências"]
     commit-message:
       prefix: "ci"
+
+  # Imagens da pilha de observabilidade (coletor, Jaeger, Prometheus, Grafana)
+  - package-ecosystem: "docker-compose"
+    directory: "/deploy/observability"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    labels: ["dependências"]
+    commit-message:
+      prefix: "obs"

@@ -14,6 +14,8 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `src/AiKit.Agents`: agentes com aprovação humana: consultas (mesmas ferramentas), ações que viram propostas
   (`AgentAction`, `IApprovalStore`), atividade só com metadados (`IAgentActivity`), roteador semântico (`SemanticRouter`), `AgentRunner` e `MapAiKitAgents`.
 - `src/AiKit.Mcp`: servidor MCP genérico (SDK oficial C#); expõe as mesmas ferramentas do `IAssistantToolset`.
+- `src/AiKit.Observability`: OpenTelemetry (OTLP) em uma linha (`AddAiKitObservability`). Fonte e medidor "AiKit" em `AiKitTelemetry` (AiKit.Core).
+- `deploy/observability`: pilha local (coletor com filtro LGPD, Jaeger, Prometheus, Grafana com painel); testada no `observabilidade.yml`.
 - `src/AiKit.Studio`: painel de administração embutido (`/aikit/studio`): status, assistente e feedback, ferramentas, agentes (trilhas, propostas, taxa de aprovação via `IAgentActivity`), revisor, evals. Tela em `Assets/` (HTML/CSS/JS puro, recurso embutido).
 - `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`) e do revisor (`--revisor`); exemplos públicos em `exemplos/`.
 - `tools/AiKit.Gateway`: proxy com chave por sistema na frente do Ollama.
@@ -23,6 +25,8 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 ## Regras
 - Toda mudança que afete a qualidade da IA passa pelo eval; não aceite piora de F1/acerto sem justificar.
 - Ferramentas expostas são de leitura; ações que alteram dados só com confirmação humana.
+- Telemetria (spans, métricas): rótulos só com nomes do código (ferramenta, ação, rota, desfecho). Nunca texto, argumento ou usuário.
+- Ferramentas, ações, fichas e unidades do `samples/` são laboratório fictício; cada sistema registra as suas.
 - Nunca registrar argumentos de ferramentas nem perguntas em log (podem ter dado pessoal); auditar só quem, o quê e quanto tempo.
 - Segredos (chaves do MCP/gateway, connection strings) só em variáveis de ambiente ou user-secrets.
 - Comentários e mensagens ao usuário em português do Brasil.

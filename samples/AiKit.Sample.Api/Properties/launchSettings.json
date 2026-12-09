@@ -5,13 +5,26 @@
       "commandName": "Project",
       "launchBrowser": true,
       "applicationUrl": "http://localhost:5280",
-      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Escritorio" }
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Escritorio"
+      }
     },
     "casa": {
       "commandName": "Project",
       "launchBrowser": true,
       "applicationUrl": "http://localhost:5280",
-      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    },
+    "observabilidade": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "applicationUrl": "http://localhost:5280",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Escritorio",
+        "AiKit__Observability__Enabled": "true"
+      }
     }
   }
 }

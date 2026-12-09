@@ -1,0 +1,86 @@
+# Observabilidade de ponta a ponta: sobe a pilha (coletor, Jaeger, Prometheus, Grafana), roda o exemplo com
+# telemetria ligada, gera tráfego (com o modelo fora do ar, de propósito) e confere que traces e métricas chegaram.
+name: Observabilidade
+
+on:
+  pull_request:
+    paths:
+      - "deploy/observability/**"
+      - "src/AiKit.Observability/**"
+      - "src/AiKit.Core/**"
+      - "src/AiKit.Agents/**"
+      - ".github/workflows/observabilidade.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/observability/**"
+      - "src/AiKit.Observability/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pilha:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar configurações
+        working-directory: deploy/observability
+        run: |
+          docker run --rm -v "$PWD/otel-collector.yaml:/cfg.yaml:ro" otel/opentelemetry-collector-contrib:0.128.0 validate --config=/cfg.yaml
+          docker run --rm --entrypoint promtool -v "$PWD/prometheus.yml:/p.yml:ro" prom/prometheus:v3.4.1 check config /p.yml
+          python3 -c "import json; json.load(open('grafana/dashboards/aikit.json'))"
+
+      - name: Subir a pilha
+        working-directory: deploy/observability
+        run: docker compose up -d --wait --wait-timeout 120 || (docker compose ps; docker compose logs; exit 1)
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Rodar o exemplo com telemetria
+        run: |
+          dotnet build samples/AiKit.Sample.Api -c Release
+          AiKit__Observability__Enabled=true ASPNETCORE_ENVIRONMENT=Escritorio ASPNETCORE_URLS=http://localhost:5280 \
+            nohup dotnet run --project samples/AiKit.Sample.Api -c Release --no-build --no-launch-profile > app.log 2>&1 &
+          curl -sf --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:5280/
+
+      # O modelo não existe aqui: o agente termina em "erro", que também precisa aparecer nos painéis
+      - name: Gerar tráfego
+        run: |
+          for i in 1 2 3; do curl -s -o /dev/null http://localhost:5280/; done
+          curl -s -c jar -b jar http://localhost:5280/aikit/agente/config > config.json
+          token=$(jq -r .token config.json); header=$(jq -r .header config.json)
+          curl -s -m 60 -c jar -b jar -H "$header: $token" -H "Content-Type: application/json" \
+            -d '{"message":"Quais unidades tem na zona norte?"}' http://localhost:5280/aikit/agente/run || true
+          sleep 30   # métricas: envio a cada 10 s + coleta do Prometheus a cada 10 s
+
+      - name: Conferir métricas (Prometheus) e traces (Jaeger)
+        run: |
+          q() { curl -sf --get http://localhost:9090/api/v1/query --data-urlencode "query=$1" | jq '.data.result | length'; }
+          check() { n=$(q "$1"); echo "$1 → $n série(s)"; [ "$n" -gt 0 ]; }
+          check 'http_server_request_duration_seconds_count{service_name="aikit-exemplo"}'
+          check 'gen_ai_client_operation_duration_seconds_count{service_name="aikit-exemplo"}'
+          check 'aikit_agent_runs_total{service_name="aikit-exemplo",outcome="erro"}'
+          check 'dotnet_process_memory_working_set_bytes{service_name="aikit-exemplo"}'
+          curl -sf http://localhost:16686/api/services | jq -e '.data | index("aikit-exemplo")'
+          curl -sf "http://localhost:16686/api/traces?service=aikit-exemplo&operation=aikit.agent.run&limit=5" | jq -e '.data | length > 0'
+
+      - name: Conferir Grafana (painel e fontes de dados)
+        run: |
+          curl -sf http://localhost:3000/api/health
+          curl -sf -u "admin:admin" http://localhost:3000/api/dashboards/uid/aikit | jq -e '.dashboard.panels | length > 20'
+          curl -sf -u "admin:admin" http://localhost:3000/api/datasources/uid/prometheus/health | jq -e '.status == "OK"'
+
+      - name: Logs (se falhar)
+        if: failure()
+        run: |
+          cat app.log || true
+          (cd deploy/observability && docker compose ps && docker compose logs --tail 80)

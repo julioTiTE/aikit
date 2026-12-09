@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using AiKit.Core;
 using System.Text.Json;
 using AiKit.Core.Pii;
 using AiKit.Extract;
@@ -81,8 +83,13 @@ public sealed class FactChecker(IChatClient chat, IPiiRedactor redactor, Assista
     }
 
     /// <summary>Só a parte do código: compara uma extração (já feita) com os campos. Instantâneo, sem IA.</summary>
-    public static List<ReviewFinding> Decide(ExtractSchema schema, ExtractResult extracted, IReadOnlyList<ReviewField> fields) =>
-        [.. Decider.Decide(schema, extracted.Values, ToForm(fields)).Select(ToReview)];
+    public static List<ReviewFinding> Decide(ExtractSchema schema, ExtractResult extracted, IReadOnlyList<ReviewField> fields)
+    {
+        List<ReviewFinding> findings = [.. Decider.Decide(schema, extracted.Values, ToForm(fields)).Select(ToReview)];
+        foreach (var f in findings)
+            AiKitTelemetry.ReviewFindings.Add(1, new TagList { { "severity", f.Severity }, { "origin", f.Origin } });
+        return findings;
+    }
 
     public static string BuildInstructions(FactSheet sheet) => Extractor.BuildInstructions(sheet.ToSchema());
 

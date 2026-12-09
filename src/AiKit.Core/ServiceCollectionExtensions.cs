@@ -36,7 +36,9 @@ public static class ServiceCollectionExtensions
 
         var builder = services.AddChatClient(provider)
             .UseFunctionInvocation()
-            .UseOpenTelemetry(sourceName: "AiKit")
+            // Traces e métricas gen_ai.* (modelo, tokens, latência). Conteúdo de mensagens NUNCA vai para a
+            // telemetria: este ponto do pipeline ainda vê o texto ANTES do mascaramento LGPD.
+            .UseOpenTelemetry(sourceName: AiKitTelemetry.Name, configure: c => c.EnableSensitiveData = false)
             .Use((inner, sp) => new AuditChatClient(
                 inner,
                 sp.GetRequiredService<IAiAuditSink>(),
@@ -50,7 +52,8 @@ public static class ServiceCollectionExtensions
 
         configurePipeline?.Invoke(builder);
 
-        services.AddEmbeddingGenerator(AiProviderFactory.CreateEmbeddingGenerator(opts.Embeddings));
+        services.AddEmbeddingGenerator(AiProviderFactory.CreateEmbeddingGenerator(opts.Embeddings))
+            .UseOpenTelemetry(sourceName: AiKitTelemetry.Name);   // tempo das embeddings (o texto não é registrado)
 
         return services;
     }

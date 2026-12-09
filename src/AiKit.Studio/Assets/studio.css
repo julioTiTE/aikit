@@ -264,3 +264,8 @@ pre.out.err { border-color: rgba(255, 122, 133, 0.5); }
 .steps i { color: var(--muted); font-style: normal; font-size: 11px; }
 .trails .ms { font: 12.5px var(--mono); color: var(--text); }
 @media (max-width: 720px) { .trails li { grid-template-columns: 1fr; } }
+
+/* ───── links de observabilidade ───── */
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.links:empty { display: none; }
+.links .btn { margin-top: 0; text-decoration: none; }

@@ -196,6 +196,7 @@ public static class AssistantEndpoints
         if (!req.Helpful) ctx.RequestServices.GetRequiredService<AssistantAnswerCache>().Forget(maskedQuestion);
 
         var sources = (req.Sources ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Take(10).Select(x => x.Length > 120 ? x[..120] : x).ToList();
+        AiKit.Core.AiKitTelemetry.AssistantFeedback.Add(1, new System.Diagnostics.TagList { { "helpful", req.Helpful } });
         await sink.SaveAsync(new AssistantFeedback(
             DateTime.Now,
             ctx.User.Identity?.Name,

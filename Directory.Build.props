@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <Authors>Júlio Tite</Authors>
-    <Version>0.9.0</Version>
+    <Version>0.10.0</Version>
   </PropertyGroup>
 
   <!-- Metadados dos pacotes publicados (GitHub Packages, workflow release.yml a cada tag vX.Y.Z) -->

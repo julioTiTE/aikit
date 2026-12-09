@@ -148,8 +148,13 @@ async function loadOverview() {
 
   const mods = $("#modules");
   mods.replaceChildren();
-  for (const [k, label] of [["chat", "Chat"], ["assistant", "Assistente"], ["tools", "Ferramentas"], ["agents", "Agentes"], ["mcp", "MCP"], ["reviewer", "Revisor"]])
+  for (const [k, label] of [["chat", "Chat"], ["assistant", "Assistente"], ["tools", "Ferramentas"], ["agents", "Agentes"], ["mcp", "MCP"], ["reviewer", "Revisor"], ["observability", "Telemetria"]])
     mods.append(el("span", { className: "chip " + (info.modules[k] ? "on" : "off"), textContent: label }));
+  // Links para os painéis (Grafana) e traces (Jaeger), quando configurados e a telemetria está ligada
+  const links = [["grafana", "Gráficos no Grafana"], ["jaeger", "Traces no Jaeger"]]
+    .filter(([k]) => info.modules.observability && info.observability?.[k])
+    .map(([k, label]) => el("a", { className: "btn small ghost", href: info.observability[k], target: "_blank", rel: "noopener", textContent: label + " ↗" }));
+  $("#obsLinks").replaceChildren(...links);
 
   loadHealth();
   loadAssistant();
