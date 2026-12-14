@@ -106,7 +106,7 @@ public class AgentGuardsTests
         var r = await runner.RunAsync("Recusar", "ana");
 
         Assert.Equal(0, modelo.Chamadas);
-        Assert.Contains("Não há nenhuma proposta pendente", r.Text);
+        Assert.Contains("nenhuma proposta esperando decisão", r.Text);
         Assert.Equal("decisao_digitada", atividade.Snapshot(DateTimeOffset.UtcNow).RecentRuns[0].Outcome);
     }
 
