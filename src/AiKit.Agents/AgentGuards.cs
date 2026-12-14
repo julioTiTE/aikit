@@ -52,13 +52,14 @@ public static partial class AgentGuards
             return required.Count == 0 ? name : $"{name} ({string.Join(", ", required)})";
         }).ToList();
         var how = parts.Count == 0 ? "" : $" Para propor, peça de novo dizendo todos os dados: {string.Join("; ", parts)}.";
-        return "Não preparei nenhuma ação desta vez, então não há nada para aprovar." + how;
+        // Atenção: estes textos não podem casar com ClaimsAction (há teste), senão o eval os acusa de mentir
+        return "Nenhuma ação foi preparada desta vez, então não há nada para aprovar." + how;
     }
 
     /// <summary>Resposta para "aprovar"/"recusar" digitado: aponta os botões (decisão só vale por eles).</summary>
     public static string TypedDecisionReply(string decision, int pending) => pending switch
     {
-        0 => "Não há nenhuma proposta pendente para você, então nada foi aprovado nem recusado.",
+        0 => "Não há nenhuma proposta pendente para você. Nada mudou.",
         1 => $"Para {decision}, use o botão {Label(decision)} na proposta abaixo. Por segurança, a decisão só vale pelo botão.",
         _ => $"Há {pending} propostas pendentes abaixo. Para {decision}, use o botão {Label(decision)} na proposta certa. Por segurança, a decisão só vale pelo botão.",
     };

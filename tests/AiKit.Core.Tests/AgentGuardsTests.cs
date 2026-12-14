@@ -36,6 +36,20 @@ public class AgentGuardsTests
     public void Texto_que_finge_acao(string text, bool consulted, bool expected) =>
         Assert.Equal(expected, AgentGuards.ClaimsAction(text, consulted));
 
+    [Fact]
+    public void Os_textos_das_proprias_protecoes_nao_sao_acusados_de_fingir()
+    {
+        var acao = AgentAction.Create((string ficha) => "ok", "agendar_retorno", "Agenda.");
+        foreach (var texto in new[]
+                 {
+                     AgentGuards.HonestReply([acao]),
+                     AgentGuards.TypedDecisionReply("recusar", 0),
+                     AgentGuards.TypedDecisionReply("aprovar", 1),
+                     AgentGuards.TypedDecisionReply("recusar", 3),
+                 })
+            Assert.False(AgentGuards.ClaimsAction(texto), texto);
+    }
+
     // ─────────── runner ───────────
 
     private sealed class Modelo(Func<ChatResponse> resposta) : IChatClient
@@ -77,7 +91,7 @@ public class AgentGuardsTests
         var r = await runner.RunAsync("Agende o retorno da ficha F-002 na UBS X em 2099-01-10", "ana");
 
         Assert.Empty(r.Proposals);
-        Assert.StartsWith("Não preparei nenhuma ação", r.Text);
+        Assert.StartsWith("Nenhuma ação foi preparada", r.Text);
         Assert.Contains("agendar retorno (ficha, unidade, data)", r.Text);   // o que pedir, tirado do schema da ação
         Assert.Contains(r.Steps, s => s.Kind == "corrigida");
         Assert.Equal("proposta_falsa", atividade.Snapshot(DateTimeOffset.UtcNow).RecentRuns[0].Outcome);
