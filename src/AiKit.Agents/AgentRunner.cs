@@ -57,6 +57,15 @@ public sealed class AgentRunner(
         var now = Local(o);
         var today = DateOnly.FromDateTime(now.DateTime);
 
+        // "Aprovar"/"Recusar" digitado: o código responde, sem modelo (o modelo dizia "Ação recusada." sem existir
+        // proposta). A decisão só vale pelo botão, que diz exatamente QUAL proposta; as pendentes voltam para a tela.
+        if (AgentGuards.TypedDecision(message) is { } decision)
+        {
+            var pending = Pending(user);
+            steps.Enqueue(new AgentStep("decisao", "digitada", 0, true));
+            return Finish(AgentGuards.TypedDecisionReply(decision, pending.Count), null, [], pending, "decisao_digitada");
+        }
+
         // O que o OPERADOR disse (mensagens dele) + o que as consultas devolverem: é contra isto que os
         // argumentos das ações são conferidos. O texto da IA não entra (ela poderia "confirmar" o que inventou).
         var run = new RunContext(today);
@@ -84,13 +93,21 @@ public sealed class AgentRunner(
         // Modelos erram conta de calendário ("sexta-feira" virou o dia errado no eval): o código calcula os próximos dias
         var dias = string.Join("; ", Enumerable.Range(1, 7).Select(i => today.AddDays(i))
             .Select(d => $"{(d == today.AddDays(1) ? "amanhã, " : "")}{d.ToString("dddd", br)} = {d:yyyy-MM-dd}"));
+        instructions += "\n\nPropostas só existem quando você CHAMA a ação nesta resposta. Nunca escreva que preparou, propôs, " +
+                        "agendou, aprovou ou recusou algo sem chamar a ação; quem aprova ou recusa é o operador, pelos botões.";
         instructions += $"\n\nHoje é {now.ToString("dddd", br)}, {now:dd/MM/yyyy} (AAAA-MM-DD: {now:yyyy-MM-dd}). " +
                         $"Próximos dias: {dias}. Use esta lista para datas relativas (amanhã, sexta-feira); não calcule. " +
                         "Nos argumentos das ações, use só o que o operador disse ou o que uma consulta devolveu; se faltar algo, pergunte.";
         var messages = new List<ChatMessage> { new(ChatRole.System, instructions) };
         foreach (var turn in (history ?? []).TakeLast(Math.Max(0, o.HistoryTurns)))
-            messages.Add(new ChatMessage(string.Equals(turn.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? ChatRole.Assistant : ChatRole.User,
-                turn.Content.Length > o.MaxMessageLength ? turn.Content[..o.MaxMessageLength] : turn.Content));
+        {
+            var assistant = string.Equals(turn.Role, "assistant", StringComparison.OrdinalIgnoreCase);
+            var content = turn.Content.Length > o.MaxMessageLength ? turn.Content[..o.MaxMessageLength] : turn.Content;
+            // Resposta antiga que fala de proposta vira marca neutra: modelos pequenos copiavam o formato
+            // ("Aguardando aprovação") em vez de chamar a ação
+            if (assistant && AgentGuards.ClaimsAction(content)) content = AgentGuards.HistoryMarker;
+            messages.Add(new ChatMessage(assistant ? ChatRole.Assistant : ChatRole.User, content));
+        }
         messages.Add(new ChatMessage(ChatRole.User, message));
 
         var chatOptions = new ChatOptions { Temperature = 0, MaxOutputTokens = o.MaxOutputTokens };
@@ -118,38 +135,47 @@ public sealed class AgentRunner(
         // Com proposta, o texto não pode dar a entender que já foi feito (modelos pequenos às vezes "comemoram")
         if (proposed.Count > 0 && (text.Length == 0 || !text.Contains("aprov", StringComparison.OrdinalIgnoreCase)))
             text = "Preparei a ação abaixo. Ela só acontece se você aprovar.";
+        // Proposta FALSA: o texto fala de proposta/aprovação/"agendei", mas nenhuma ação foi chamada.
+        // Sem isso o operador espera botões que não existem (ou acha que recusou algo).
+        var fake = proposed.Count == 0 && run.Blocked is null
+                   && AgentGuards.ClaimsAction(text, consulted: steps.Any(st => st.Kind == "consulta"));
+        if (fake)
+        {
+            text = AgentGuards.HonestReply(Actions.Where(a => Allowed(a.Name)));
+            steps.Enqueue(new AgentStep("corrigida", "proposta_falsa", 0, false));
+        }
         if (text.Length == 0) text = "Não consegui responder agora. Tente de novo com outras palavras.";
 
-        // Auditoria: quem, qual especialista, quantos passos e propostas, quanto tempo. Nunca a mensagem.
-        log.LogInformation("Agente: {User} · rota {Route} · {Steps} passo(s) · {Proposals} proposta(s) · {Ms} ms",
-            user, route?.Route.Name ?? "geral", steps.Count, proposed.Count, total.ElapsedMilliseconds);
-
-        var trail = steps.ToList();
         var outcome = proposed.Count > 0 ? "proposta"
                     : run.Blocked is not null ? "barrada"
-                    : trail.Any(s => s.Kind == "consulta") ? "consulta"
+                    : fake ? "proposta_falsa"
+                    : steps.Any(st => st.Kind == "consulta") ? "consulta"
                     : "resposta";
+        foreach (var p in proposed) activity?.Proposed(p, route?.Route.Name);
+        return Finish(text, route, proposed, proposed.Select(PendingActionView.From).ToList(), outcome);
 
-        // Telemetria (OpenTelemetry): especialista, desfecho e contagens. Nunca a mensagem nem os argumentos.
-        var routeName = route?.Route.Name ?? "geral";
-        var tags = new TagList { { "route", routeName }, { "outcome", outcome } };
-        AiKitTelemetry.AgentRuns.Add(1, tags);
-        AiKitTelemetry.AgentDuration.Record(total.Elapsed, tags);
-        span?.SetTag("aikit.route", routeName);
-        span?.SetTag("aikit.route.score", route?.Score);
-        span?.SetTag("aikit.outcome", outcome);
-        span?.SetTag("aikit.proposals", proposed.Count);
-        span?.SetTag("aikit.steps", trail.Count);
-
-        if (activity is not null)
+        // Fecha a execução: auditoria, telemetria e Studio. Só metadados (nunca a mensagem, os argumentos ou o resumo).
+        AgentReply Finish(string reply, RouteMatch? routed, List<PendingAction> made, IReadOnlyList<PendingActionView> shown, string result)
         {
-            // Para o Studio: só metadados (nunca a mensagem, os argumentos ou o resumo da proposta)
-            foreach (var p in proposed) activity.Proposed(p, route?.Route.Name);
-            activity.Run(new AgentRunRecord(PendingAction.NewId(), _clock.GetUtcNow(), user, route?.Route.Name, route?.Score,
-                trail, proposed.Select(p => p.Id).ToList(), outcome, total.ElapsedMilliseconds));
-        }
+            var routeName = routed?.Route.Name ?? "geral";
+            var trail = steps.ToList();
+            log.LogInformation("Agente: {User} · rota {Route} · {Steps} passo(s) · {Proposals} proposta(s) · {Outcome} · {Ms} ms",
+                user, routeName, trail.Count, made.Count, result, total.ElapsedMilliseconds);
 
-        return new AgentReply(text, route?.Route.Name, route?.Score, proposed.Select(PendingActionView.From).ToList(), trail, total.ElapsedMilliseconds);
+            var tags = new TagList { { "route", routeName }, { "outcome", result } };
+            AiKitTelemetry.AgentRuns.Add(1, tags);
+            AiKitTelemetry.AgentDuration.Record(total.Elapsed, tags);
+            span?.SetTag("aikit.route", routeName);
+            span?.SetTag("aikit.route.score", routed?.Score);
+            span?.SetTag("aikit.outcome", result);
+            span?.SetTag("aikit.proposals", made.Count);
+            span?.SetTag("aikit.steps", trail.Count);
+
+            activity?.Run(new AgentRunRecord(PendingAction.NewId(), _clock.GetUtcNow(), user, routed?.Route.Name, routed?.Score,
+                trail, made.Select(p => p.Id).ToList(), result, total.ElapsedMilliseconds));
+
+            return new AgentReply(reply, routed?.Route.Name, routed?.Score, shown, trail, total.ElapsedMilliseconds);
+        }
     }
 
     private DateTimeOffset Local(AgentOptions o)

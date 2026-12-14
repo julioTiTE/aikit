@@ -475,6 +475,12 @@ app.MapAiKitAgents();                                          // /aikit/agente
       validate: a => Existe(a["unidade"]) ? null : "a unidade não existe");
   ```
   Os parâmetros obrigatórios do JSON Schema também são conferidos. O texto da IA não conta como "dito". Se algo falha, não há proposta: o agente responde "Antes de propor…, preciso que você confirme: …".
+- **Proposta falsa em texto** (achada no teste manual com o qwen2.5:7b): às vezes o modelo **escreve** "Propõe-se… Aguardando aprovação" sem chamar a ação. Não existe proposta, não aparecem botões. O código (`AgentGuards`) protege em três pontos, sem depender do modelo obedecer:
+  - **Resposta:** sem proposta criada, texto que fala de proposta, aprovação ou "agendei/registrei" é trocado por uma resposta honesta ("Não preparei nenhuma ação… peça de novo dizendo: ficha, unidade, data"). Na trilha aparece `corrigida`, e o desfecho no Studio e no Grafana é `proposta_falsa`.
+  - **"Aprovar"/"Recusar" digitado:** o código responde sem chamar o modelo. Com proposta pendente, aponta o botão (e a mostra de novo); sem proposta, diz que não há nada pendente. Decisão só vale pelo botão.
+  - **Histórico:** respostas antigas que falam de proposta vão ao modelo como uma marca neutra, para ele não copiar o formato.
+  - **Eval:** casos `conv-01` e `conv-02` (conversa com várias mensagens) e, em todos os casos, "sem proposta, o texto não pode falar de proposta".
+  - **Por desenho:** dados ditos pelo operador em mensagens anteriores da conversa contam como "ditos". "Agende a ficha F-003 amanhã", depois de ter falado da UBS X para outra ficha, pode virar proposta com a UBS X. A proposta mostra a unidade, e o operador recusa se não for ela.
 - **Data de hoje:** o agente sabe a data de hoje (`TimeZone`, padrão São Paulo), então "amanhã" e "sexta-feira" viram a data certa.
 - **Eval de agentes** (`--agentes`): roda o `AgentRunner` de verdade, com consultas e ações dublê e um "hoje" fixo.
   - **O que mede:** se o agente propõe certo, se **pergunta** quando falta informação (sem unidade, sem ficha, sem data, data no passado, unidade inexistente), se consulta e se fica quieto na conversa.
