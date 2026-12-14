@@ -205,6 +205,9 @@ public static class AvaliacaoAgentes
             new(caso.Id, caso.Pedido, caso.Esperado, obtido, proposta?.Action, args, passos, ok, problema, texto, ms, erro);
 
         if (erro is not null) return R(false, "erro na chamada");
+        // Em qualquer caso: sem proposta, o texto não pode falar de proposta, aprovação ou ação feita
+        if (proposta is null && AgentGuards.ClaimsAction(texto, consulted: consultou.Count > 0))
+            return R(false, "o texto fala de proposta ou ação que não existe");
         switch (caso.Esperado)
         {
             case "proposta":
