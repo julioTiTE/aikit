@@ -1,0 +1,14 @@
+# Só o necessário vai para o "docker build" (mais rápido e sem vazar nada)
+.git
+.github
+**/bin
+**/obj
+**/App_Data
+**/*.user
+**/appsettings.*.local.json
+tests
+tools
+deploy
+README.md
+CLAUDE.md
+SECURITY.md

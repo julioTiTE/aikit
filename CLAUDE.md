@@ -13,12 +13,14 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
   `FormReviewer` (IA juíza), `FactChecker` (sobre o AiKit.Extract) e revisão em segundo plano (`MapAiKitReview`, `aikit-review.js`).
 - `src/AiKit.Agents`: agentes com aprovação humana: consultas (mesmas ferramentas), ações que viram propostas
   (`AgentAction`, `IApprovalStore`), atividade só com metadados (`IAgentActivity`), roteador semântico (`SemanticRouter`), `AgentRunner` e `MapAiKitAgents`.
+- `src/AiKit.Agents.Postgres`: propostas (uso único entre réplicas, `DELETE … RETURNING`) e atividade em PostgreSQL. Testes com `AIKIT_TEST_PG` (o CI sobe um Postgres).
 - `src/AiKit.Mcp`: servidor MCP genérico (SDK oficial C#); expõe as mesmas ferramentas do `IAssistantToolset`.
 - `src/AiKit.Observability`: OpenTelemetry (OTLP) em uma linha (`AddAiKitObservability`). Fonte e medidor "AiKit" em `AiKitTelemetry` (AiKit.Core).
 - `deploy/observability`: pilha local (coletor com filtro LGPD, Jaeger, Prometheus, Grafana com painel); testada no `observabilidade.yml`.
 - `src/AiKit.Studio`: painel de administração embutido (`/aikit/studio`): status, assistente e feedback, ferramentas, agentes (trilhas, propostas, taxa de aprovação via `IAgentActivity`), revisor, evals. Tela em `Assets/` (HTML/CSS/JS puro, recurso embutido).
 - `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`) e do revisor (`--revisor`); exemplos públicos em `exemplos/`.
 - `tools/AiKit.Gateway`: proxy com chave por sistema na frente do Ollama.
+- `samples/AiKit.Sample.Api/Dockerfile`: imagem multi-stage (construir da raiz), usuário sem privilégios, `/health`.
 - `samples/AiKit.Sample.Api`: exemplo e playground (tela 3D em `wwwroot`; o Studio fica em `/aikit/studio`). Ferramentas de exemplo em `SampleTools.cs`.
 - `tests/AiKit.Core.Tests`: xUnit.
 

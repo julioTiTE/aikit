@@ -8,6 +8,7 @@
     <Project Path="src/AiKit.Agents/AiKit.Agents.csproj" />
     <Project Path="src/AiKit.Studio/AiKit.Studio.csproj" />
     <Project Path="src/AiKit.Observability/AiKit.Observability.csproj" />
+    <Project Path="src/AiKit.Agents.Postgres/AiKit.Agents.Postgres.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj" />

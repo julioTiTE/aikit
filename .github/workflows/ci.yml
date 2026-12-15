@@ -13,6 +13,20 @@ permissions:
 jobs:
   build-e-testes:
     runs-on: ubuntu-latest
+    # PostgreSQL de verdade para os testes do estado compartilhado (AiKit.Agents.Postgres): propostas de uso único
+    # entre réplicas. Sem a variável AIKIT_TEST_PG (na sua máquina), esses testes ficam como "pulados".
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: aikit
+          POSTGRES_PASSWORD: aikit-ci   # banco descartável do CI, sem dado nenhum
+          POSTGRES_DB: aikit
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aikit" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AIKIT_TEST_PG: "Host=localhost;Port=5432;Database=aikit;Username=aikit;Password=aikit-ci"
     steps:
       - uses: actions/checkout@v4
 
@@ -40,3 +54,19 @@ jobs:
         with:
           name: testes
           path: testes
+
+  # Imagem do exemplo (multi-stage): compila e roda como usuário sem privilégios. Base para o Kubernetes (Fase 7).
+  imagem:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir a imagem do exemplo
+        run: docker build -f samples/AiKit.Sample.Api/Dockerfile -t aikit-exemplo:ci .
+      - name: Subir e conferir /health
+        run: |
+          docker run -d --name aikit -p 8080:8080 -e AiKit__Chat__Endpoint=http://127.0.0.1:1 -e AiKit__Embeddings__Endpoint=http://127.0.0.1:1 aikit-exemplo:ci
+          curl -sf --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8080/health
+          test "$(docker exec aikit id -u)" != "0"   # não roda como root
+      - name: Logs (se falhar)
+        if: failure()
+        run: docker logs aikit || true
