@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\AiKit.Studio\AiKit.Studio.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Agents\AiKit.Agents.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Observability\AiKit.Observability.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Agents.Postgres\AiKit.Agents.Postgres.csproj" />
   </ItemGroup>
 
   <ItemGroup>

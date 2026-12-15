@@ -5,6 +5,7 @@ using AiKit.Agents;
 using AiKit.AspNetCore;
 using AiKit.Mcp;
 using AiKit.Observability;
+using AiKit.Agents.Postgres;
 using AiKit.Rag;
 using AiKit.Sample.Api;
 using AiKit.Studio;
@@ -24,6 +25,11 @@ builder.Services.AddAiKitReview(builder.Configuration);   // revisão em segundo
 builder.Services.AddAiKitAssistantTools(SampleActions.Consultas.OfType<AIFunction>(), "retorno", "retornos", "agenda");
 builder.Services.AddAiKitAgents(builder.Configuration);
 builder.Services.AddAiKitAgentActions(SampleActions.All);
+// Várias instâncias (Kubernetes): propostas e atividade em PostgreSQL. Só liga com a connection string
+// (variável AiKit__Agents__Postgres__ConnectionString); sem ela, fica tudo em memória como antes.
+if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Agents:Postgres:ConnectionString"]))
+    builder.Services.AddAiKitAgentsPostgres(builder.Configuration);
+builder.Services.AddHealthChecks();   // /health: o processo está de pé (sonda do Docker e do Kubernetes)
 // Traces e métricas (OpenTelemetry → coletor → Jaeger/Prometheus/Grafana). Liga com AiKit:Observability:Enabled
 // ou com o perfil "observabilidade"; a pilha local está em deploy/observability (docker compose).
 builder.Services.AddAiKitObservability(builder.Configuration);
@@ -47,6 +53,7 @@ app.Use(async (ctx, next) =>
 
 // A tela (wwwroot/index.html) é HTML/CSS/JS puro: o mesmo visual do protótipo, ligado ao backend real
 // ─────────────────────── MCP: as ferramentas para Claude, Copilot, Cursor ───────────────────────
+app.MapHealthChecks("/health");
 app.MapAiKitMcp();
 app.MapAiKitStudio();
 app.MapAiKitReview();   // /aikit/revisor: review.js, config e POST /{folha} (exemplo em wwwroot/revisor.html)

@@ -1,0 +1,35 @@
+# Imagem do exemplo do AiKit (multi-stage). Construa a partir da RAIZ do repositório:
+#   docker build -f samples/AiKit.Sample.Api/Dockerfile -t aikit-exemplo .
+#   docker run -p 8080:8080 -e AiKit__Chat__Endpoint=http://host.docker.internal:11434 aikit-exemplo
+# O modelo (Ollama) fica FORA da imagem. Configuração e segredos só por variável de ambiente.
+
+# ── 1. compilar ──
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+# Primeiro só os projetos: a restauração vira uma camada em cache enquanto os .csproj não mudam
+COPY Directory.Build.props ./
+COPY src/AiKit.Core/AiKit.Core.csproj src/AiKit.Core/
+COPY src/AiKit.Rag/AiKit.Rag.csproj src/AiKit.Rag/
+COPY src/AiKit.Extract/AiKit.Extract.csproj src/AiKit.Extract/
+COPY src/AiKit.AspNetCore/AiKit.AspNetCore.csproj src/AiKit.AspNetCore/
+COPY src/AiKit.Mcp/AiKit.Mcp.csproj src/AiKit.Mcp/
+COPY src/AiKit.Studio/AiKit.Studio.csproj src/AiKit.Studio/
+COPY src/AiKit.Agents/AiKit.Agents.csproj src/AiKit.Agents/
+COPY src/AiKit.Agents.Postgres/AiKit.Agents.Postgres.csproj src/AiKit.Agents.Postgres/
+COPY src/AiKit.Observability/AiKit.Observability.csproj src/AiKit.Observability/
+COPY samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj samples/AiKit.Sample.Api/
+RUN dotnet restore samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj
+COPY src/ src/
+COPY samples/AiKit.Sample.Api/ samples/AiKit.Sample.Api/
+RUN dotnet publish samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj -c Release -o /app --no-restore /p:UseAppHost=false
+
+# ── 2. rodar (só o runtime, sem SDK nem código-fonte) ──
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+COPY --from=build /app .
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    DOTNET_gcServer=0
+EXPOSE 8080
+# Usuário sem privilégios que a imagem oficial já traz (não roda como root)
+USER $APP_UID
+ENTRYPOINT ["dotnet", "AiKit.Sample.Api.dll"]

@@ -60,11 +60,18 @@ public sealed class InMemoryAgentActivity(int keepRuns = 200, int keepProposals 
             _proposals[proposalId] = p with { Status = status, DecidedAt = at, ExecMs = execMs };
     }
 
-    public AgentActivitySnapshot Snapshot(DateTimeOffset now, int recent = 20)
+    public AgentActivitySnapshot Snapshot(DateTimeOffset now, int recent = 20) =>
+        AgentActivityMath.Snapshot(_runs.ToArray(), _proposals.Values, now, recent);
+}
+
+/// <summary>Os números do painel a partir das execuções e propostas guardadas (memória ou banco usam a mesma conta).</summary>
+public static class AgentActivityMath
+{
+    /// <param name="runs">Execuções em ordem de chegada (a mais antiga primeiro).</param>
+    public static AgentActivitySnapshot Snapshot(IReadOnlyList<AgentRunRecord> runs, IEnumerable<ProposalRecord> proposals, DateTimeOffset now, int recent = 20)
     {
-        var runs = _runs.ToArray();
         // pendente que passou do prazo é "vencida" (ninguém decidiu a tempo)
-        var props = _proposals.Values
+        var props = proposals
             .Select(p => p.Status == "pendente" && p.ExpiresAt <= now ? p with { Status = "vencida" } : p)
             .OrderByDescending(p => p.CreatedAt).ToList();
 
@@ -77,7 +84,7 @@ public sealed class InMemoryAgentActivity(int keepRuns = 200, int keepProposals 
         }
 
         return new AgentActivitySnapshot(
-            Runs: runs.Length,
+            Runs: runs.Count,
             Proposals: props.Count,
             Approved: Count(props, "aprovada"),
             Rejected: Count(props, "recusada"),
@@ -86,7 +93,7 @@ public sealed class InMemoryAgentActivity(int keepRuns = 200, int keepProposals 
             Pending: Count(props, "pendente"),
             Blocked: runs.Count(r => r.Outcome == "barrada"),
             ApprovalRate: Rate(props),
-            MeanMs: runs.Length == 0 ? 0 : runs.Average(r => r.Ms),
+            MeanMs: runs.Count == 0 ? 0 : runs.Average(r => r.Ms),
             ByOutcome: runs.GroupBy(r => r.Outcome).ToDictionary(g => g.Key, g => g.Count()),
             ByRoute: runs.GroupBy(r => r.Route ?? "geral").ToDictionary(g => g.Key, g => g.Count()),
             ByAction: props.GroupBy(p => p.Action)

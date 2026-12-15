@@ -546,9 +546,35 @@ dotnet run --project samples/AiKit.Sample.Api --launch-profile observabilidade
 Grafana em `http://localhost:3000` (abre direto no painel), Jaeger em `http://localhost:16686`, Prometheus em `http://localhost:9090`.
 O workflow `observabilidade.yml` sobe a pilha no CI e confere que traces e métricas chegam de ponta a ponta.
 
-## 4.8 Automação de engenharia: publicação e segurança
+## 4.8 Várias instâncias: estado compartilhado (`AiKit.Agents.Postgres`) e imagem Docker
 
-**Publicar uma versão** (os 8 pacotes de `src/` vão juntos):
+Com uma instância só, propostas e atividade em memória bastam. Com duas ou mais (balanceador, Kubernetes), não:
+a proposta criada na réplica A é aprovada na réplica B, e o painel precisa somar todas.
+
+```csharp
+builder.Services.AddAiKitAgents(builder.Configuration);
+builder.Services.AddAiKitAgentsPostgres(builder.Configuration);   // antes ou depois, tanto faz
+```
+Connection string em `AiKit:Agents:Postgres:ConnectionString`, **só por variável de ambiente** (`AiKit__Agents__Postgres__ConnectionString`)
+ou user-secrets. As tabelas são criadas sozinhas (`TablePrefix`, padrão `aikit_agente`).
+
+- **Uso único entre réplicas:** a aprovação tira a proposta com `DELETE … RETURNING` (atômico). Oito réplicas aprovando ao mesmo tempo executam uma vez (há teste).
+- **LGPD:** a tabela de propostas tem argumentos e resumo (podem ter dado pessoal) e só guarda a linha até a decisão ou o prazo. As vencidas são apagadas a cada uso. A atividade (`_execucoes`, `_decisoes`) não tem colunas de conteúdo e fica `RetentionDays` dias (padrão 30).
+- **Testes:** rodam contra um PostgreSQL de verdade no CI (`AIKIT_TEST_PG`). Na sua máquina, sem a variável, aparecem como "pulados".
+
+**Imagem do exemplo** (multi-stage, usuário sem privilégios, `/health` para sondas):
+```powershell
+docker build -f samples/AiKit.Sample.Api/Dockerfile -t aikit-exemplo .
+docker run -p 8080:8080 -e AiKit__Chat__Endpoint=http://host.docker.internal:11434 -e AiKit__Embeddings__Endpoint=http://host.docker.internal:11434 aikit-exemplo
+```
+O modelo (Ollama) fica fora da imagem. O CI constrói a imagem, sobe e confere `/health` e que não roda como root.
+
+**Ainda falta para rodar com várias réplicas de verdade** (próximo passo da Fase 7): chaves do Data Protection compartilhadas
+(o token antifalsificação de uma réplica precisa valer na outra), Helm/kind, cache e roteador com estado compartilhado.
+
+## 4.9 Automação de engenharia: publicação e segurança
+
+**Publicar uma versão** (os 9 pacotes de `src/` vão juntos):
 ```bash
 # 1. suba <Version> no Directory.Build.props (ex.: 0.8.0) num PR e faça o merge
 git checkout main && git pull
