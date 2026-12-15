@@ -1,4 +1,3 @@
-using System.Text.Json;
 using AiKit.Rag;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -20,30 +19,30 @@ public sealed record CachedAnswer(
 /// Não guarda recusas nem perguntas com dados pessoais. Esvazia quando os documentos mudam.
 /// Um 👎 na resposta tira a pergunta do cache.
 /// </summary>
-public sealed class AssistantAnswerCache(IOptions<AssistantOptions> options, IHostEnvironment env, ILogger<AssistantAnswerCache> log)
+public sealed class AssistantAnswerCache
 {
     private const double MaxDistance = 0.08;
     private const double MinTermOverlap = 0.6;
     private const int MaxItems = 500;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    private readonly IOptions<AssistantOptions> options;
+    private readonly IAnswerCacheStore store;
 
-    private readonly object _lock = new();
-    private List<CachedAnswer>? _items;
+    /// <summary>Cache num arquivo (AiKit:Assistant:CacheFile): uma instância só.</summary>
+    public AssistantAnswerCache(IOptions<AssistantOptions> options, IHostEnvironment env, ILogger<AssistantAnswerCache> log)
+        : this(options, new FileAnswerCacheStore(options, env, new ForwardLogger(log))) { }
+
+    /// <summary>Cache num armazenamento qualquer (ex.: Redis, compartilhado entre réplicas).</summary>
+    public AssistantAnswerCache(IOptions<AssistantOptions> options, IAnswerCacheStore store)
+    {
+        this.options = options;
+        this.store = store;
+    }
 
     public bool Enabled => options.Value.AnswerCache;
 
-    private string FilePath
-    {
-        get
-        {
-            var f = options.Value.CacheFile;
-            return Path.IsPathRooted(f) ? f : Path.Combine(env.ContentRootPath, f);
-        }
-    }
+    /// <summary>Id de um item no armazenamento: etapa + termos da pergunta (sem acento, plural e palavras vazias).</summary>
+    public static string IdOf(string question, string? stage) => (stage?.Trim().ToLowerInvariant() ?? "") + "|" + Key(question);
 
     public CachedAnswer? Find(string question, string? stage, ReadOnlyMemory<float> vector)
     {
@@ -52,106 +51,71 @@ public sealed class AssistantAnswerCache(IOptions<AssistantOptions> options, IHo
         var terms = Terms(question);
         if (terms.Count == 0) return null;
 
-        lock (_lock)
+        CachedAnswer? best = null;
+        var bestDistance = double.MaxValue;
+        foreach (var item in Items())
         {
-            CachedAnswer? best = null;
-            var bestDistance = double.MaxValue;
-            foreach (var item in Items())
-            {
-                if (!SameStage(item.Stage, stage)) continue;
-                if (Key(item.Question) == key) return item;
+            if (!SameStage(item.Stage, stage)) continue;
+            if (Key(item.Question) == key) return item;
 
-                var distance = CosineDistance(vector.Span, item.Vector);
-                if (distance <= MaxDistance && distance < bestDistance && Overlap(terms, Terms(item.Question)) >= MinTermOverlap)
-                {
-                    best = item;
-                    bestDistance = distance;
-                }
+            var distance = CosineDistance(vector.Span, item.Vector);
+            if (distance <= MaxDistance && distance < bestDistance && Overlap(terms, Terms(item.Question)) >= MinTermOverlap)
+            {
+                best = item;
+                bestDistance = distance;
             }
-            return best;
         }
+        return best;
     }
 
     public bool Contains(string question, string? stage)
     {
         if (!Enabled) return false;
         var key = Key(question);
-        lock (_lock) return Items().Any(i => SameStage(i.Stage, stage) && Key(i.Question) == key);
+        return Items().Any(i => SameStage(i.Stage, stage) && Key(i.Question) == key);
     }
 
     public void Store(string question, string? stage, ReadOnlyMemory<float> vector, string answer, IEnumerable<AssistantSource> sources)
     {
         if (!Enabled || string.IsNullOrWhiteSpace(answer)) return;
-        var key = Key(question);
-        lock (_lock)
-        {
-            var items = Items();
-            items.RemoveAll(i => SameStage(i.Stage, stage) && Key(i.Question) == key);
-            items.Add(new CachedAnswer(question, stage, vector.ToArray(), answer, sources.ToList(), DateTime.Now));
-            if (items.Count > MaxItems) items.RemoveRange(0, items.Count - MaxItems); // sai a mais antiga
-            Save(items);
-        }
+        store.Put(IdOf(question, stage), new CachedAnswer(question, stage, vector.ToArray(), answer, sources.ToList(), DateTime.UtcNow));
+
+        // Limpeza: sai o que venceu (CacheDays) e, passando do limite, as mais antigas
+        var all = store.All().OrderBy(kv => kv.Value.Created.ToUniversalTime()).ToList();
+        var limit = DateTime.UtcNow.AddDays(-Math.Max(1, options.Value.CacheDays));
+        var old = all.Where(kv => kv.Value.Created.ToUniversalTime() < limit).Select(kv => kv.Key).ToList();
+        var excess = all.Count - old.Count - MaxItems;
+        if (excess > 0) old.AddRange(all.Where(kv => kv.Value.Created.ToUniversalTime() >= limit).Take(excess).Select(kv => kv.Key));
+        if (old.Count > 0) store.Remove(old);
     }
 
     /// <summary>Esquece a pergunta (em qualquer etapa). Usado quando alguém dá 👎 na resposta.</summary>
     public void Forget(string question)
     {
         var key = Key(question);
-        lock (_lock)
-        {
-            var items = Items();
-            if (items.RemoveAll(i => Key(i.Question) == key) > 0) Save(items);
-        }
+        var ids = store.All().Where(kv => Key(kv.Value.Question) == key).Select(kv => kv.Key).ToList();
+        if (ids.Count > 0) store.Remove(ids);
     }
 
     /// <summary>Esvazia tudo (os documentos mudaram: as respostas podem ter mudado).</summary>
-    public void Clear()
+    public void Clear() => store.Clear();
+
+    public int Count => Items().Count();
+
+    /// <summary>Itens válidos (dentro de CacheDays). Datas antigas sem fuso são tratadas como UTC.</summary>
+    private IEnumerable<CachedAnswer> Items()
     {
-        lock (_lock)
-        {
-            _items = [];
-            Save(_items);
-        }
+        var limit = DateTime.UtcNow.AddDays(-Math.Max(1, options.Value.CacheDays));
+        return store.All().Select(kv => kv.Value).Where(i => i.Created.ToUniversalTime() >= limit);
     }
 
-    public int Count
+    /// <summary>Repassa os avisos do armazenamento em arquivo para o log do cache (mesma categoria de antes).</summary>
+    private sealed class ForwardLogger(ILogger inner) : ILogger<FileAnswerCacheStore>
     {
-        get { lock (_lock) return Items().Count; }
-    }
-
-    private List<CachedAnswer> Items()
-    {
-        if (_items is null)
-        {
-            _items = [];
-            try
-            {
-                if (File.Exists(FilePath))
-                    _items = JsonSerializer.Deserialize<List<CachedAnswer>>(File.ReadAllText(FilePath), Json) ?? [];
-            }
-            catch (Exception ex)
-            {
-                log.LogWarning(ex, "Assistente IA: cache de respostas ilegível; começando vazio.");
-            }
-        }
-        var limit = DateTime.Now.AddDays(-Math.Max(1, options.Value.CacheDays));
-        _items.RemoveAll(i => i.Created < limit);
-        return _items;
-    }
-
-    private void Save(List<CachedAnswer> items)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(items, Json));
-            File.Move(tmp, FilePath, overwrite: true);
-        }
-        catch (Exception ex)
-        {
-            log.LogWarning(ex, "Assistente IA: não foi possível gravar o cache de respostas.");
-        }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => inner.BeginScope(state);
+        public bool IsEnabled(LogLevel logLevel) => inner.IsEnabled(logLevel);
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            inner.Log(logLevel, eventId, state, exception, formatter);
     }
 
     private static bool SameStage(string? a, string? b) =>

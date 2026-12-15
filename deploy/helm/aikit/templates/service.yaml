@@ -1,0 +1,18 @@
+# Endereço estável na frente das réplicas: distribui as requisições entre os pods prontos (sem afinidade de sessão).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "aikit.fullname" . }}
+  labels:
+    {{- include "aikit.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "aikit.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePort }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}

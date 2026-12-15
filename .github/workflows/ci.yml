@@ -25,8 +25,15 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U aikit" --health-interval 5s --health-timeout 5s --health-retries 10
+      # Redis de verdade para os testes do AiKit.Redis (cache entre réplicas por pub/sub, chaves do Data Protection)
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       AIKIT_TEST_PG: "Host=localhost;Port=5432;Database=aikit;Username=aikit;Password=aikit-ci"
+      AIKIT_TEST_REDIS: "localhost:6379"
     steps:
       - uses: actions/checkout@v4
 

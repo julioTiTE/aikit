@@ -1,0 +1,63 @@
+{{- if .Values.redis.enabled }}
+# Redis de LABORATÓRIO (uma réplica, sem senha, sem disco). Em produção use um Redis gerenciado (com senha e TLS).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aikit.fullname" . }}-redis
+  labels:
+    {{- include "aikit.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: redis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: redis
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999    # usuário "redis" da imagem alpine
+        runAsGroup: 1000
+        fsGroup: 1000     # o volume /data fica gravável para esse grupo
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          ports:
+            - { name: redis, containerPort: 6379 }
+          readinessProbe:
+            exec: { command: ["redis-cli", "ping"] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: dados, mountPath: /data }
+      volumes:
+        - { name: dados, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "aikit.fullname" . }}-redis
+  labels:
+    {{- include "aikit.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: redis
+  ports:
+    - { name: redis, port: 6379, targetPort: redis }
+{{- end }}

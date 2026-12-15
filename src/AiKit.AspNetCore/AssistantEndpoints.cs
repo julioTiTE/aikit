@@ -45,7 +45,10 @@ public static class AssistantEndpoints
         services.TryAddScoped<FormReviewer>();   // revisor de formulário (só é criado quando usado; precisa do AddAiKit)
         services.TryAddScoped<FactChecker>();    // revisor "a IA extrai, o código decide"
         services.TryAddSingleton<IAssistantFeedbackSink, FileFeedbackSink>();
-        services.TryAddSingleton<AssistantAnswerCache>();
+        // Onde o cache guarda as respostas: arquivo (padrão, uma instância) ou outro registrado antes/depois (ex.: AiKit.Redis)
+        services.TryAddSingleton<IAnswerCacheStore, FileAnswerCacheStore>();
+        services.TryAddSingleton(sp => new AssistantAnswerCache(
+            sp.GetRequiredService<IOptions<AssistantOptions>>(), sp.GetRequiredService<IAnswerCacheStore>()));
         if (configuration.GetValue<bool>(AssistantOptions.SectionName + ":Enabled"))
             services.AddHostedService<AssistantIndexer>();
         return services;

@@ -1,0 +1,12 @@
+# Cluster kind (Kubernetes dentro do Docker) para o laboratório do AiKit. Usado pelo scripts/kind.ps1 e pelo CI.
+# A porta 30080 do nó (NodePort do chart) vira http://localhost:8080 na sua máquina.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: aikit
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8080
+        listenAddress: "127.0.0.1"
+        protocol: TCP

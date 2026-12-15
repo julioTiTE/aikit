@@ -1,0 +1,10 @@
+AiKit instalado: {{ .Values.replicaCount }} réplica(s){{ if .Values.redis.enabled }}, Redis{{ end }}{{ if .Values.postgres.enabled }}, PostgreSQL{{ end }}.
+
+  Pods:     kubectl get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+  Logs:     kubectl logs -l app.kubernetes.io/component=app,app.kubernetes.io/instance={{ .Release.Name }} --prefix -f
+{{- if eq .Values.service.type "NodePort" }}
+  Tela:     http://localhost:8080   (kind com deploy/kind/cluster.yaml)
+{{- end }}
+
+O agente e o Studio só abrem "na própria máquina" (sem política de acesso configurada). Para usá-los no cluster:
+  kubectl port-forward deploy/{{ include "aikit.fullname" . }} 5280:8080    → http://localhost:5280/agente.html

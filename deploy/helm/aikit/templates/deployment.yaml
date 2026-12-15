@@ -1,0 +1,93 @@
+# O sistema em si: N réplicas iguais do exemplo do AiKit.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aikit.fullname" . }}
+  labels:
+    {{- include "aikit.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "aikit.selector" . | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0   # troca de versão sem derrubar: sobe a nova, espera ficar pronta, só então tira a velha
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- include "aikit.selector" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false   # o app não fala com a API do Kubernetes
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: aikit
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: {{ .Values.environment | quote }}
+            - name: AiKit__Chat__Endpoint
+              value: {{ .Values.ollama.endpoint | quote }}
+            - name: AiKit__Chat__Model
+              value: {{ .Values.ollama.chatModel | quote }}
+            - name: AiKit__Embeddings__Endpoint
+              value: {{ .Values.ollama.endpoint | quote }}
+            - name: AiKit__Embeddings__Model
+              value: {{ .Values.ollama.embeddingsModel | quote }}
+            {{- if .Values.redis.enabled }}
+            - name: AiKit__Redis__ConnectionString
+              value: "{{ include "aikit.fullname" . }}-redis:6379"
+            {{- end }}
+            {{- if .Values.postgres.enabled }}
+            - name: AiKit__Agents__Postgres__ConnectionString
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "aikit.fullname" . }}-postgres
+                  key: connection-string
+            {{- end }}
+            {{- range $nome, $valor := .Values.extraEnv }}
+            - name: {{ $nome }}
+              value: {{ $valor | quote }}
+            {{- end }}
+          {{- with .Values.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ . }}
+          {{- end }}
+          # Sondas: "pronto" tira/coloca o pod no balanceamento; "vivo" reinicia o pod travado.
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 15
+            failureThreshold: 4
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # a imagem não muda em execução; só as pastas abaixo aceitam escrita
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: dados, mountPath: /app/data }          # base vetorial em arquivo (modo Escritorio)
+            - { name: app-data, mountPath: /app/App_Data }   # cache e feedback do assistente em arquivo
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: dados, emptyDir: {} }
+        - { name: app-data, emptyDir: {} }
