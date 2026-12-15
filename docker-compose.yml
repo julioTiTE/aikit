@@ -7,7 +7,7 @@
 # O jeito fácil é o script, que liga o profile e as variáveis de ambiente juntos:
 #   powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -Com banco,obs
 #
-# Próximas rodadas acrescentam profiles aqui (redis, fila, grafo, aws, langfuse); veja docs/ROTEIRO.md.
+# Profiles: ollama, redis. Próximas rodadas acrescentam outros aqui (fila, grafo, aws, langfuse); veja docs/ROTEIRO.md.
 # Senhas abaixo são de LABORATÓRIO (banco descartável, porta só em 127.0.0.1). Nunca use em servidor.
 services:
   postgres:
@@ -23,6 +23,23 @@ services:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U aikit"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Redis (profile "redis"): várias réplicas dividindo chaves do Data Protection e o cache de respostas (AiKit.Redis).
+  #   docker compose --profile redis up -d      (ou: scripts\aikit.ps1 -Com redis)
+  redis:
+    image: redis:7.4-alpine
+    container_name: aikit-redis
+    profiles: ["redis"]
+    command: ["redis-server", "--appendonly", "yes"]   # grava em disco: as chaves do Data Protection sobrevivem ao reinício
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -50,4 +67,5 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
   ollama:

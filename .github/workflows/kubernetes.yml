@@ -1,0 +1,76 @@
+# Kubernetes de verdade (kind) no CI: o chart Helm sobe 2 réplicas e o teste prova o motivo do Redis.
+#   1. sem Redis: o token antifalsificação emitido pela réplica A é RECUSADO pela réplica B (cada uma tem suas chaves);
+#   2. com Redis: o mesmo pedido passa (chaves do Data Protection compartilhadas).
+# Sem modelo aqui (sem Ollama): depois da antifalsificação, o agente responde 503, e isso basta para o teste.
+name: Kubernetes
+
+on:
+  pull_request:
+    paths: ["deploy/helm/**", "deploy/kind/**", "src/**", "samples/**", "Directory.Build.props", ".github/workflows/kubernetes.yml"]
+  push:
+    branches: [main]
+    paths: ["deploy/helm/**", "deploy/kind/**", "src/**", "samples/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: helm lint e template (com e sem Redis/PostgreSQL)
+        run: |
+          helm lint deploy/helm/aikit
+          helm lint deploy/helm/aikit --set redis.enabled=false --set postgres.enabled=true --set replicaCount=1
+          helm template t deploy/helm/aikit --set postgres.enabled=true > /tmp/tudo.yaml
+          helm template t deploy/helm/aikit --set redis.enabled=false > /tmp/sem-redis.yaml
+          ! grep -q "AiKit__Redis__ConnectionString" /tmp/sem-redis.yaml   # sem Redis, nenhuma variável aponta para ele
+      - name: Validar os YAML contra o esquema do Kubernetes (kubeconform)
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -summary /tmp/tudo.yaml /tmp/sem-redis.yaml
+
+  kind:
+    needs: chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Criar o cluster kind
+        uses: helm/kind-action@v1
+        with:
+          config: deploy/kind/cluster.yaml
+          cluster_name: aikit
+      - name: Imagem do exemplo no cluster
+        run: |
+          docker build -f samples/AiKit.Sample.Api/Dockerfile -t aikit-exemplo:ci .
+          kind load docker-image aikit-exemplo:ci --name aikit
+
+      - name: 1) Duas réplicas SEM Redis
+        run: |
+          helm upgrade --install aikit deploy/helm/aikit --set image.tag=ci --set redis.enabled=false \
+            --set ollama.endpoint=http://127.0.0.1:1 --wait --timeout 5m
+          curl -sf --retry 10 --retry-delay 2 --retry-all-errors http://localhost:8080/health
+
+      - name: Token da réplica A é recusado na réplica B (sem Redis)
+        run: bash .github/scripts/token-entre-replicas.sh recusa
+
+      - name: 2) Duas réplicas COM Redis
+        run: |
+          helm upgrade --install aikit deploy/helm/aikit --set image.tag=ci --set redis.enabled=true \
+            --set ollama.endpoint=http://127.0.0.1:1 --wait --timeout 5m
+          kubectl rollout status deploy/aikit --timeout 3m
+          curl -sf --retry 10 --retry-delay 2 --retry-all-errors http://localhost:8080/health
+
+      - name: Token da réplica A vale na réplica B (com Redis)
+        run: bash .github/scripts/token-entre-replicas.sh aceita
+
+      - name: Diagnóstico (se falhar)
+        if: failure()
+        run: |
+          kubectl get pods -o wide
+          kubectl describe pods -l app.kubernetes.io/instance=aikit | tail -80
+          kubectl logs -l app.kubernetes.io/component=app --prefix --tail 80

@@ -6,7 +6,7 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.12.0)
+## O que já existe (até a 0.13.0)
 
 | Pacote | O que faz |
 |---|---|
@@ -16,6 +16,7 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 | `AiKit.AspNetCore` | Widget do assistente, cache semântico, ferramentas, revisor de formulário, revisão em segundo plano |
 | `AiKit.Agents` | Agentes com aprovação humana, propostas de uso único com prazo, roteador semântico |
 | `AiKit.Agents.Postgres` | Propostas e atividade compartilhadas entre réplicas |
+| `AiKit.Redis` | Chaves do Data Protection, cache de respostas e `IDistributedCache` no Redis (0.13) |
 | `AiKit.Mcp` | Servidor MCP com as mesmas ferramentas (Claude, Cursor, Copilot) |
 | `AiKit.Observability` | OpenTelemetry → Jaeger, Prometheus, Grafana |
 | `AiKit.Studio` | Central de IA (3D, com modo leve 2D) |
@@ -28,14 +29,16 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 `docs/AMBIENTES.md` (casa × escritório), este roteiro, profiles no `docker-compose.yml`, catálogo de recursos no
 `scripts/aikit.ps1` (`-Com`, `-Recursos`) e validação dos dois no CI.
 
-### ⏳ R1 · Escala, parte 2: Kubernetes + Helm + Redis (0.13)
+### ✅ R1 · Escala, parte 2: Kubernetes + Helm + Redis (0.13)
 - **Kubernetes** orquestra containers: mantém N réplicas, reinicia as que caem e distribui o tráfego. **kind** roda um
   cluster dentro do Docker, para laboratório. **Helm** empacota os YAMLs em templates com `values.yaml` por ambiente.
-- **Redis** é um banco em memória, usado como cache compartilhado entre réplicas.
-- Chaves do Data Protection compartilhadas (o token antifalsificação da réplica A vale na B): Postgres, Redis ou pasta.
-- `HybridCache` do .NET no cache semântico: L1 em memória sempre, L2 no Redis só se configurado.
-- Entregas: `deploy/helm/aikit`, `scripts/kind.ps1`, recurso `-Com redis`, job no CI com kind e 2 réplicas.
-- Fallback: uma instância, cache só em memória.
+- **Redis** (`AiKit.Redis`): chaves do Data Protection compartilhadas (o token antifalsificação da réplica A vale na B),
+  cache de respostas comum com aviso entre réplicas por pub/sub, e `IDistributedCache`.
+- Por que não `HybridCache` no cache de respostas: ele é chave → valor, e o cache do assistente acha perguntas
+  *parecidas* (distância entre vetores). O desenho ficou o mesmo em espírito (L1 local + L2 Redis), com espelho e avisos.
+- Entregas: `deploy/helm/aikit`, `deploy/kind/cluster.yaml`, `scripts/kind.ps1`, recurso `-Com redis`, workflow
+  `kubernetes.yml` (kind no CI provando sem/com Redis), testes com Redis real (`AIKIT_TEST_REDIS`).
+- Fallback: uma instância, chaves e cache na própria instância.
 
 ### ⏳ R2 · Filas: ingestão com worker separado (0.14)
 - Fila desacopla quem pede de quem processa: a API responde "recebido" e o worker extrai, fatia e gera embeddings.

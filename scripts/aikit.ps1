@@ -75,6 +75,18 @@ $catalogo = [ordered]@{
         Variaveis = @{ "AiKit__Agents__Postgres__ConnectionString" = "Host=localhost;Port=5433;Database=aikit;Username=aikit;Password=aikit" }
         Links     = @("PostgreSQL:   localhost:5433 (agentes)")
     }
+    redis = @{
+        Nome      = "Redis (várias réplicas: chaves do Data Protection e cache de respostas comuns)"
+        Fallback  = "chaves e cache de respostas na própria instância (memória/arquivo)"
+        Subir     = {
+            & docker compose -f $infra --profile redis up -d --wait redis
+            if ($LASTEXITCODE -ne 0) { Aviso "O Redis não ficou pronto a tempo; veja: docker logs aikit-redis" }
+        }
+        Parar     = { & docker compose -f $infra --profile redis stop redis }
+        # Redis LOCAL do docker-compose.yml (porta só em 127.0.0.1, sem senha). Em servidor: senha e TLS.
+        Variaveis = @{ "AiKit__Redis__ConnectionString" = "localhost:6379" }
+        Links     = @("Redis:        localhost:6379 (docker exec -it aikit-redis redis-cli)")
+    }
 }
 $padrao = @("obs", "banco")
 

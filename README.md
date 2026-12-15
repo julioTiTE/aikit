@@ -583,12 +583,40 @@ docker run -p 8080:8080 -e AiKit__Chat__Endpoint=http://host.docker.internal:114
 ```
 O modelo (Ollama) fica fora da imagem. O CI constrói a imagem, sobe e confere `/health` e que não roda como root.
 
-**Ainda falta para rodar com várias réplicas de verdade** (rodada R1 do [roteiro](docs/ROTEIRO.md)): chaves do Data Protection compartilhadas
-(o token antifalsificação de uma réplica precisa valer na outra), Helm/kind, cache e roteador com estado compartilhado.
+### Redis (`AiKit.Redis`, desde a 0.13): o que falta para várias réplicas
+
+Com duas réplicas atrás de um balanceador, cada pedido pode cair numa diferente. Duas coisas quebram sem estado comum:
+- **Token antifalsificação e cookies.** São cifrados pelo **Data Protection** do ASP.NET com chaves que, por padrão, cada
+  processo gera para si. A tela pega o token na réplica A, aprova na B, e a B responde "Sessão expirada".
+- **Cache de respostas.** Uma réplica aprende a resposta e a outra continua chamando o modelo.
+
+```csharp
+builder.Services.AddAiKitRedis(builder.Configuration);   // AiKit:Redis:ConnectionString (variável de ambiente)
+```
+- **Data Protection** com chaves no Redis e o mesmo `ApplicationName` em todas as réplicas.
+- **Cache de respostas** comum: cada réplica tem um espelho em memória (a busca por semelhança precisa percorrer os
+  itens) e o Redis avisa as outras por **pub/sub** a cada resposta nova, 👎 ou limpeza. É um cache em dois níveis
+  (L1 local + L2 compartilhado), com invalidação por mensagem.
+- **`IDistributedCache`** no Redis, para o sistema usar.
+- **Fallback:** sem a connection string, nada muda (arquivo/memória). Redis fora do ar: o cache vira "não achei" e o
+  assistente segue; a conexão volta sozinha.
+- **LGPD:** só entra pergunta já mascarada; o hash expira em `CacheDays`. As chaves do Data Protection ficam em texto
+  claro no Redis (padrão do provedor): em produção, Redis com senha e TLS e `ProtectKeysWithCertificate`.
+
+### Kubernetes (kind + Helm), no notebook com Docker
+
+```powershell
+winget install Kubernetes.kind; winget install Helm.Helm     # uma vez (kubectl vem com o Docker Desktop)
+powershell -ExecutionPolicy Bypass -File .\scripts\kind.ps1   # cluster + imagem + chart com 2 réplicas e Redis
+```
+O chart (`deploy/helm/aikit`) tem réplicas, sondas `/health`, troca de versão sem derrubar, PodDisruptionBudget,
+container sem root e com disco só leitura, e Redis/PostgreSQL de **laboratório** opcionais (`redis.enabled`, `postgres.enabled`).
+O workflow `kubernetes.yml` sobe o kind no CI e prova o motivo do Redis: **sem** ele o token da réplica A é recusado na B,
+**com** ele passa. Passo a passo e conceitos em [docs/AMBIENTES.md](docs/AMBIENTES.md#6-kubernetes-no-notebook-kind--helm).
 
 ## 4.9 Automação de engenharia: publicação e segurança
 
-**Publicar uma versão** (os 9 pacotes de `src/` vão juntos):
+**Publicar uma versão** (os 10 pacotes de `src/` vão juntos):
 ```bash
 # 1. suba <Version> no Directory.Build.props (ex.: 0.8.0) num PR e faça o merge
 git checkout main && git pull

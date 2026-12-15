@@ -14,8 +14,10 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `src/AiKit.Agents`: agentes com aprovação humana: consultas (mesmas ferramentas), ações que viram propostas
   (`AgentAction`, `IApprovalStore`), atividade só com metadados (`IAgentActivity`), roteador semântico (`SemanticRouter`), `AgentRunner` e `MapAiKitAgents`.
 - `src/AiKit.Agents.Postgres`: propostas (uso único entre réplicas, `DELETE … RETURNING`) e atividade em PostgreSQL. Testes com `AIKIT_TEST_PG` (o CI sobe um Postgres).
+- `src/AiKit.Redis`: várias réplicas com Redis (`AddAiKitRedis`): chaves do Data Protection, cache de respostas (`IAnswerCacheStore`, espelho local + pub/sub) e `IDistributedCache`. Testes com `AIKIT_TEST_REDIS`.
 - `src/AiKit.Mcp`: servidor MCP genérico (SDK oficial C#); expõe as mesmas ferramentas do `IAssistantToolset`.
 - `src/AiKit.Observability`: OpenTelemetry (OTLP) em uma linha (`AddAiKitObservability`). Fonte e medidor "AiKit" em `AiKitTelemetry` (AiKit.Core).
+- `deploy/helm/aikit` + `deploy/kind/cluster.yaml` + `scripts/kind.ps1`: Kubernetes de laboratório (2 réplicas, Redis/PostgreSQL opcionais); testado no `kubernetes.yml`.
 - `deploy/observability`: pilha local (coletor com filtro LGPD, Jaeger, Prometheus, Grafana com painel); testada no `observabilidade.yml`.
 - `src/AiKit.Studio`: painel de administração embutido (`/aikit/studio`): status, assistente e feedback, ferramentas, agentes (trilhas, propostas, taxa de aprovação via `IAgentActivity`), revisor, evals. Tela em `Assets/` (HTML/CSS/JS puro, recurso embutido).
 - `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`) e do revisor (`--revisor`); exemplos públicos em `exemplos/`.

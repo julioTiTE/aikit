@@ -1,0 +1,54 @@
+# Valores padrão do chart do AiKit (LABORATÓRIO: kind/minikube no notebook).
+# Troque por ambiente com outro arquivo:  helm upgrade --install aikit deploy/helm/aikit -f meus-valores.yaml
+# ou item a item:                          --set replicaCount=3 --set redis.enabled=false
+
+# Quantas cópias do sistema rodam ao mesmo tempo. Com 2 ou mais, o estado precisa ser compartilhado (Redis/PostgreSQL).
+replicaCount: 2
+
+image:
+  repository: aikit-exemplo
+  tag: local                 # o scripts/kind.ps1 constrói e carrega esta imagem no cluster
+  pullPolicy: IfNotPresent   # "Never" também serve no kind; num registro de verdade, use uma tag fixa por versão
+
+# appsettings.{environment}.json do exemplo. "Escritorio": RAG em arquivo (cada réplica indexa o seu, em /app/data).
+environment: Escritorio
+
+# O modelo fica FORA do cluster: o Ollama nativo da máquina. No Docker Desktop, host.docker.internal chega nele.
+ollama:
+  endpoint: http://host.docker.internal:11434
+  chatModel: qwen2.5:7b
+  embeddingsModel: nomic-embed-text
+
+service:
+  type: NodePort    # no kind, a porta 30080 do nó vira http://localhost:8080 (deploy/kind/cluster.yaml)
+  port: 8080
+  nodePort: 30080
+
+# Redis do LABORATÓRIO dentro do cluster (sem senha, sem disco). Liga o AiKit.Redis: chaves do Data Protection e
+# cache de respostas comuns às réplicas. Em produção: Redis gerenciado, com senha/TLS, e a connection string em
+# existingSecret (chave AiKit__Redis__ConnectionString). false = cada réplica com as suas chaves (o token de uma
+# não vale na outra: é o problema que o Redis resolve).
+redis:
+  enabled: true
+  image: redis:7.4-alpine
+
+# PostgreSQL do LABORATÓRIO dentro do cluster (dados somem com o pod). Liga o AiKit.Agents.Postgres: propostas de
+# uso único entre réplicas e atividade somada no Studio.
+postgres:
+  enabled: false
+  image: postgres:17-alpine
+  password: aikit-lab   # só laboratório. Em produção: existingSecret com AiKit__Agents__Postgres__ConnectionString
+
+# Secret já existente no cluster com variáveis de ambiente (connection strings, chaves do MCP). Ex.:
+#   kubectl create secret generic aikit-segredos --from-literal=AiKit__Redis__ConnectionString=redis:6379,password=...
+existingSecret: ""
+
+# Variáveis extras (não secretas), ex.: AiKit__Observability__Enabled: "true"
+extraEnv: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 768Mi

@@ -112,8 +112,8 @@ Toda tecnologia nova entra **desligada por padrão**. Para ligar há sempre dois
 | PostgreSQL (propostas e atividade dos agentes) | `banco` | `AiKit:Agents:Postgres:ConnectionString` | memória | ✅ pronto |
 | pgvector (base vetorial do RAG) | — (perfil `casa`) | `AiKit:Rag:Store = Postgres` | arquivo JSON | ✅ pronto |
 | Ollama em container | — (profile `ollama`) | `AiKit:Chat:Endpoint` | Ollama nativo | ✅ pronto |
-| Redis (cache compartilhado, chaves do Data Protection) | `redis` | `AiKit:Cache:Redis` | cache em memória (`HybridCache` só L1) | R1 |
-| Kubernetes (kind) + Helm | — (`scripts\kind.ps1`) | chart `deploy/helm/aikit` | uma instância com `dotnet run` | R1 |
+| Redis (chaves do Data Protection, cache de respostas, `IDistributedCache`) | `redis` | `AiKit:Redis:ConnectionString` | chaves e cache na própria instância (memória/arquivo) | ✅ R1 |
+| Kubernetes (kind) + Helm | — (`scripts\kind.ps1`) | chart `deploy/helm/aikit` | uma instância com `dotnet run` | ✅ R1 |
 | RabbitMQ (fila de ingestão) | `fila` | `AiKit:Queue:Provider = RabbitMQ` | `Channel<T>` no mesmo processo | R2 |
 | LocalStack + Terraform (SQS/SNS) | `aws` | `AiKit:Queue:Provider = Sqs` | `terraform validate` roda sem Docker | R3 |
 | Memória de longo prazo | — | `AiKit:Agents:Memory:Store` | arquivo JSON | R4 |
@@ -135,3 +135,47 @@ O plano completo de cada rodada está em [ROTEIRO.md](ROTEIRO.md).
    modelo que a máquina tem (ou use `-Modelo`). Rodando `dotnet run` direto, use variável de ambiente na janela:
    `$env:AiKit__Chat__Model = "qwen2.5:7b"`. Se você mudou um `appsettings` só para testar, desfaça antes do `git pull`
    com `git restore <arquivo>`.
+
+---
+
+## 6. Kubernetes no notebook (kind + Helm)
+
+Só em casa: o kind roda o Kubernetes **dentro do Docker**. No escritório o kit continua com uma instância (`aikit.ps1`).
+
+```powershell
+winget install Kubernetes.kind
+winget install Helm.Helm                                       # kubectl já vem com o Docker Desktop
+powershell -ExecutionPolicy Bypass -File .\scripts\kind.ps1    # 2 réplicas + Redis
+```
+
+| Opção | O que faz |
+|---|---|
+| `-Replicas 3` | Quantas cópias do exemplo |
+| `-SemRedis` | Sem Redis: para ver o problema (o token de uma réplica é recusado na outra) |
+| `-ComPostgres` | Liga o PostgreSQL do laboratório (propostas dos agentes entre réplicas) |
+| `-SoVerificar` | Confere as ferramentas e mostra o plano |
+| `-Remover` | Apaga o cluster |
+
+A tela fica em `http://localhost:8080`, balanceada entre as réplicas. O agente e o Studio só abrem "na própria máquina"
+(proteção do kit sem política de acesso), então use `kubectl --context kind-aikit port-forward deploy/aikit 5280:8080`.
+
+### Os conceitos, na ordem em que aparecem
+
+| Conceito | O que é | Onde está no AiKit |
+|---|---|---|
+| **Container / imagem** | O app e tudo de que ele precisa, empacotado e imutável | `samples/AiKit.Sample.Api/Dockerfile` |
+| **Cluster / nó** | Máquinas (aqui, um container do kind) onde o Kubernetes roda os pods | `deploy/kind/cluster.yaml` |
+| **Pod** | Um ou mais containers rodando juntos; a menor unidade do Kubernetes | cada réplica do exemplo |
+| **Deployment** | "Quero N pods iguais desta imagem": recria os que caem e troca versão aos poucos | `templates/deployment.yaml` |
+| **Service** | Endereço fixo na frente dos pods, distribuindo as requisições | `templates/service.yaml` (NodePort 30080 → `localhost:8080`) |
+| **Sondas** | `startup` (subiu?), `readiness` (pode receber tráfego?), `liveness` (travou? reinicia) | `/health` |
+| **PodDisruptionBudget** | Manutenção do nó nunca derruba todas as réplicas de uma vez | `templates/pdb.yaml` |
+| **Secret** | Valor sensível (connection string) entregue como variável, fora da imagem e do Git | `existingSecret` / `postgres.yaml` |
+| **Helm chart** | Os YAMLs como templates, com `values.yaml` por ambiente; `helm upgrade --install` instala ou atualiza | `deploy/helm/aikit` |
+
+**Experimentos para aprender:**
+1. `kubectl --context kind-aikit delete pod <nome>`: o Deployment sobe outro sozinho, e a tela não cai (há outra réplica).
+2. `.\scripts\kind.ps1 -SemRedis` e depois sem a opção: veja o mesmo teste do CI (`.github/scripts/token-entre-replicas.sh`)
+   falhar e passar.
+3. `kubectl --context kind-aikit logs -l app.kubernetes.io/component=app --prefix -f`: os pedidos se alternando entre os pods.
+4. Rode de novo o `kind.ps1` depois de mudar o código: imagem com tag nova, troca sem derrubar (`maxUnavailable: 0`).

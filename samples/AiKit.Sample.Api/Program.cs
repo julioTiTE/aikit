@@ -6,6 +6,7 @@ using AiKit.AspNetCore;
 using AiKit.Mcp;
 using AiKit.Observability;
 using AiKit.Agents.Postgres;
+using AiKit.Redis;
 using AiKit.Rag;
 using AiKit.Sample.Api;
 using AiKit.Studio;
@@ -29,6 +30,10 @@ builder.Services.AddAiKitAgentActions(SampleActions.All);
 // (variável AiKit__Agents__Postgres__ConnectionString); sem ela, fica tudo em memória como antes.
 if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Agents:Postgres:ConnectionString"]))
     builder.Services.AddAiKitAgentsPostgres(builder.Configuration);
+// Várias réplicas com Redis: chaves do Data Protection (o token antifalsificação vale em qualquer réplica), cache de
+// respostas comum e IDistributedCache. Só liga com AiKit__Redis__ConnectionString; sem ela, memória/arquivo como antes.
+if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Redis:ConnectionString"]))
+    builder.Services.AddAiKitRedis(builder.Configuration);
 builder.Services.AddHealthChecks();   // /health: o processo está de pé (sonda do Docker e do Kubernetes)
 // Traces e métricas (OpenTelemetry → coletor → Jaeger/Prometheus/Grafana). Liga com AiKit:Observability:Enabled
 // ou com o perfil "observabilidade"; a pilha local está em deploy/observability (docker compose).

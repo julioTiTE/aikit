@@ -21,9 +21,11 @@ jobs:
         shell: powershell
         run: |
           $erros = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\aikit.ps1", [ref]$null, [ref]$erros) | Out-Null
-          if ($erros.Count) { $erros; exit 1 }
-          "sem erros de sintaxe"
+          foreach ($s in "aikit.ps1", "kind.ps1") {
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\$s", [ref]$null, [ref]$erros) | Out-Null
+            if ($erros.Count) { $erros; exit 1 }
+            "$s sem erros de sintaxe"
+          }
       - name: Rodar só a verificação (sem Ollama aqui)
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -SoVerificar
