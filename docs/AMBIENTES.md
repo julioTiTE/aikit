@@ -114,8 +114,8 @@ Toda tecnologia nova entra **desligada por padrão**. Para ligar há sempre dois
 | Ollama em container | — (profile `ollama`) | `AiKit:Chat:Endpoint` | Ollama nativo | ✅ pronto |
 | Redis (chaves do Data Protection, cache de respostas, `IDistributedCache`) | `redis` | `AiKit:Redis:ConnectionString` | chaves e cache na própria instância (memória/arquivo) | ✅ R1 |
 | Kubernetes (kind) + Helm | — (`scripts\kind.ps1`) | chart `deploy/helm/aikit` | uma instância com `dotnet run` | ✅ R1 |
-| RabbitMQ (fila de ingestão) | `fila` | `AiKit:Queue:Provider = RabbitMQ` | `Channel<T>` no mesmo processo | R2 |
-| LocalStack + Terraform (SQS/SNS) | `aws` | `AiKit:Queue:Provider = Sqs` | `terraform validate` roda sem Docker | R3 |
+| RabbitMQ (fila de indexação) + worker separado | `fila` (liga `banco` junto) | `AiKit:Ingest:RabbitMQ:ConnectionString` | fila em memória (`Channel<T>`) e a própria API indexa | ✅ R2 |
+| LocalStack + Terraform (SQS/SNS) | `aws` | `AiKit:Ingest:Sqs` | `terraform validate` roda sem Docker | R3 |
 | Memória de longo prazo | — | `AiKit:Agents:Memory:Store` | arquivo JSON | R4 |
 | Microsoft Agent Framework (checkpoint) | — | `AiKit:Agents:Workflows:Checkpoints` | checkpoint em arquivo | R4 |
 | Neo4j (GraphRAG) | `grafo` | `AiKit:Graph:Provider = Neo4j` | grafo em memória/JSON | R5 |
@@ -179,3 +179,47 @@ A tela fica em `http://localhost:8080`, balanceada entre as réplicas. O agente 
    falhar e passar.
 3. `kubectl --context kind-aikit logs -l app.kubernetes.io/component=app --prefix -f`: os pedidos se alternando entre os pods.
 4. Rode de novo o `kind.ps1` depois de mudar o código: imagem com tag nova, troca sem derrubar (`maxUnavailable: 0`).
+
+---
+
+## 7. Fila de indexação (RabbitMQ + worker)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -Com fila      # liga banco junto; abre o worker em outra janela
+```
+
+O que o `-Com fila` faz:
+1. Sobe o RabbitMQ (profile `fila`) e o PostgreSQL/pgvector.
+2. Troca o RAG do exemplo para **pgvector** (`AiKit__Rag__Store=Postgres`): API e worker precisam ver a **mesma** base.
+   Em arquivo JSON, cada processo teria a sua cópia, e a API nunca veria o que o worker indexou.
+3. Diz à API para só publicar (`AiKit__Ingest__RunWorker=false`) e abre o `tools/AiKit.Worker` numa janela própria.
+
+Teste (PowerShell, para o acento ir em UTF-8):
+```powershell
+Invoke-RestMethod -Method Post http://localhost:5280/api/rag/ingest/fila -ContentType "application/json; charset=utf-8" `
+  -Body '{"source":"teste.md","text":"# Teste\n\nHorário de atendimento: 7h às 19h."}'
+Invoke-RestMethod -Method Post http://localhost:5280/api/rag/ingest/pasta      # um pedido por arquivo de docs/
+Invoke-RestMethod http://localhost:5280/api/rag/sources                       # a fonte aparece quando o worker termina
+```
+
+**Experimentos para aprender:**
+1. **Worker fora:** feche a janela do worker, mande pedidos (a API continua respondendo 202) e veja-os parados no painel
+   (`http://localhost:15672`, fila `aikit.ingestao`). Abra o worker de novo (`dotnet run --project tools\AiKit.Worker`
+   nesta mesma janela do script, para herdar as variáveis): ele processa tudo.
+2. **Dois workers:** abra outro worker e mande `/api/rag/ingest/pasta`: os pedidos se dividem entre eles (veja os logs).
+3. **Repetição e DLQ:** pare o Ollama, mande um pedido e veja-o passar por `aikit.ingestao.espera` (volta a cada 10 s) e,
+   na 3ª falha, ir para `aikit.ingestao.erros`. Ligue o Ollama e reenvie.
+
+No escritório, os mesmos endpoints funcionam com a fila em memória: `GET /api/rag/fila` mostra pendentes e erros.
+
+| Conceito | O que é |
+|---|---|
+| **Produtor / consumidor** | Quem publica (API) e quem processa (worker), sem um esperar o outro |
+| **Fila durável / mensagem persistente** | A fila e a mensagem sobrevivem ao reinício do RabbitMQ |
+| **Publisher confirm** | O RabbitMQ confirma que guardou; só então a API responde 202 |
+| **Ack manual** | O worker avisa "terminei"; sem isso, a mensagem volta para a fila |
+| **Prefetch** | Quantas mensagens sem ack um worker pode ter; com 1, a fila se divide pelo ritmo de cada worker |
+| **TTL + dead-letter** | Mensagem que vence numa fila é mandada para outra: usamos para "esperar e tentar de novo" |
+| **DLQ** (fila de erros) | Onde fica o que não deu certo, para alguém olhar, sem travar a fila principal |
+| **Idempotência** | Processar duas vezes dá o mesmo resultado; necessário porque a entrega é "pelo menos uma vez" |
+| **Claim check** | A mensagem leva só o caminho do arquivo; o arquivo fica numa pasta que os dois enxergam |

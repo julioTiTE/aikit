@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\AiKit.Agents.Postgres\AiKit.Agents.Postgres.csproj" />
     <ProjectReference Include="..\..\tools\AiKit.Eval\AiKit.Eval.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Redis\AiKit.Redis.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.RabbitMQ\AiKit.RabbitMQ.csproj" />
   </ItemGroup>
 
   <ItemGroup>

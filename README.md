@@ -616,7 +616,7 @@ O workflow `kubernetes.yml` sobe o kind no CI e prova o motivo do Redis: **sem**
 
 ## 4.9 Automação de engenharia: publicação e segurança
 
-**Publicar uma versão** (os 10 pacotes de `src/` vão juntos):
+**Publicar uma versão** (os 11 pacotes de `src/` vão juntos):
 ```bash
 # 1. suba <Version> no Directory.Build.props (ex.: 0.8.0) num PR e faça o merge
 git checkout main && git pull
@@ -663,6 +663,43 @@ Se a rede corporativa bloquear `nuget.pkg.github.com`, baixe os `.nupkg` da pág
 | Atestado de origem | Cada Release | `gh attestation verify <pacote>.nupkg -R julioTiTE/aikit` prova que o pacote saiu deste repositório |
 
 Como relatar uma vulnerabilidade: veja [SECURITY.md](SECURITY.md).
+
+## 4.10 Fila de indexação (`AiKit.RabbitMQ` + `tools/AiKit.Worker`, desde a 0.14)
+
+Indexar é lento (PDF → texto → trechos → embeddings). Com uma **fila**, quem pede e quem faz ficam separados:
+a API coloca o pedido e responde **202 (recebido)** na hora; o **worker** tira da fila, indexa e confirma.
+
+```text
+            ┌──────────── escritório (padrão) ────────────┐   ┌──────────────── casa (-Com fila) ─────────────────┐
+ POST ─202─▶│ API ──▶ fila em memória ──▶ worker (mesmo    │   │ API ──▶ RabbitMQ ──▶ worker 1, 2, N (outros       │
+            │          (Channel<T>)        processo)       │   │          (durável)    processos) ──▶ pgvector     │
+            └──────────────────────────────────────────────┘   └───────────────────────────────────────────────────┘
+```
+
+```csharp
+builder.Services.AddAiKitIngest(builder.Configuration);              // fila em memória + a própria API como worker
+builder.Services.AddAiKitIngestRabbitMq(builder.Configuration);      // opcional: AiKit:Ingest:RabbitMQ:ConnectionString
+// e no pedido: await fila.EnqueueAsync(IngestJob.ForText("manual.md", texto))  ou  IngestJob.ForFile(caminho)
+```
+
+**O que a fila garante (e como):**
+
+| Garantia | Como |
+|---|---|
+| Não perde pedido se o RabbitMQ reiniciar | Filas duráveis + mensagens persistentes + confirmação do servidor ao publicar (*publisher confirms*) |
+| Não perde pedido se o worker cair no meio | *Ack* manual só depois de indexar: sem ack, o RabbitMQ entrega a outro worker |
+| Repetir não estraga | Indexar a mesma fonte substitui os trechos dela (idempotente). Entrega é "pelo menos uma vez" |
+| Falha passageira (Ollama reiniciando) | Fila `.espera` com TTL: a mensagem espera `RetryDelaySeconds` e volta sozinha (*dead-letter*), até `MaxAttempts` |
+| Pedido que nunca vai dar certo | Vai para a fila `.erros` (DLQ), com o tipo do erro; some em `ErrorRetentionDays` (o texto vai junto: LGPD) |
+| Vários workers dividindo | `prefetch = Concurrency`: cada worker só recebe o que consegue processar; os outros pegam o resto |
+| Mensagem forjada não lê qualquer arquivo | Pedido de arquivo só leva o caminho (*claim check*) e precisa estar em `AiKit:Ingest:AllowedFolder` |
+
+Sem RabbitMQ, a fila em memória tem o mesmo contrato (repetição com espera, lista de erros), mas some se o processo cair.
+Métricas: `aikit.ingest.enqueued`, `aikit.ingest.jobs` (por desfecho: ok, repetir, erro, recusado) e `aikit.ingest.duration`.
+
+No exemplo: `POST /api/rag/ingest/fila` (`{ "source", "text" }`), `POST /api/rag/ingest/pasta` (um pedido por arquivo de `docs/`)
+e `GET /api/rag/fila`. Em casa: `scripts\aikit.ps1 -Com fila` sobe o RabbitMQ e o PostgreSQL, e abre o worker numa janela própria.
+Painel do RabbitMQ em `http://localhost:15672`. Detalhes em [docs/AMBIENTES.md](docs/AMBIENTES.md#7-fila-de-indexação-rabbitmq--worker).
 
 ## 5. Roteiro: um piloto por sistema
 

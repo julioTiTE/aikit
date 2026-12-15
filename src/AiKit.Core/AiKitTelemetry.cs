@@ -59,6 +59,13 @@ public static class AiKitTelemetry
     public static readonly Counter<long> ReviewFindings = Meter.CreateCounter<long>("aikit.review.findings", "{finding}",
         "Pontos apontados pelo revisor, por gravidade (erro, atencao) e origem (regra, ia).");
 
+    // ─────────── fila de indexação (ingestão) ───────────
+    public static readonly Counter<long> IngestEnqueued = Meter.CreateCounter<long>("aikit.ingest.enqueued", "{job}",
+        "Pedidos de indexação colocados na fila, por fila (memoria, rabbitmq) e tipo (texto, arquivo).");
+    public static readonly Counter<long> IngestJobs = Meter.CreateCounter<long>("aikit.ingest.jobs", "{job}",
+        "Pedidos de indexação processados, por fila e desfecho (ok, repetir, erro, recusado).");
+    public static readonly Histogram<double> IngestDuration = Timer("ingest.duration", "Tempo para indexar um pedido da fila (ler, fatiar, embeddings, gravar).");
+
     /// <summary>Abre um span do AiKit (nulo quando ninguém está ouvindo: sem custo).</summary>
     public static Activity? Start(string name, ActivityKind kind = ActivityKind.Internal) => Source.StartActivity(name, kind);
 

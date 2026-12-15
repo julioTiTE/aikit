@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <AssemblyName>AiKit.Worker</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <Description>Worker de indexação do AiKit: consome a fila (RabbitMQ) e grava na base vetorial compartilhada (pgvector). Rode quantos quiser: o RabbitMQ divide os pedidos.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AiKit.Core\AiKit.Core.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Rag\AiKit.Rag.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.RabbitMQ\AiKit.RabbitMQ.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Observability\AiKit.Observability.csproj" />
+  </ItemGroup>
+
+</Project>

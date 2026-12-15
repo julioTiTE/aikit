@@ -31,9 +31,19 @@ jobs:
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+      # RabbitMQ de verdade para os testes do AiKit.RabbitMQ (repetição pela fila de espera, DLQ, dois workers)
+      rabbitmq:
+        image: rabbitmq:4.1-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: aikit
+          RABBITMQ_DEFAULT_PASS: aikit-ci
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 5s --health-timeout 10s --health-retries 20
     env:
       AIKIT_TEST_PG: "Host=localhost;Port=5432;Database=aikit;Username=aikit;Password=aikit-ci"
       AIKIT_TEST_REDIS: "localhost:6379"
+      AIKIT_TEST_RABBITMQ: "amqp://aikit:aikit-ci@localhost:5672/"
     steps:
       - uses: actions/checkout@v4
 

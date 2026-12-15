@@ -87,6 +87,31 @@ $catalogo = [ordered]@{
         Variaveis = @{ "AiKit__Redis__ConnectionString" = "localhost:6379" }
         Links     = @("Redis:        localhost:6379 (docker exec -it aikit-redis redis-cli)")
     }
+    fila = @{
+        Nome      = "RabbitMQ (fila de indexação) + worker separado numa janela própria"
+        Fallback  = "fila em memória; a própria API indexa"
+        Requer    = @("banco")   # API e worker precisam ver a mesma base vetorial (pgvector)
+        Subir     = {
+            & docker compose -f $infra --profile fila up -d --wait rabbitmq
+            if ($LASTEXITCODE -ne 0) { Aviso "O RabbitMQ não ficou pronto a tempo; veja: docker logs aikit-rabbitmq" }
+        }
+        Parar     = { & docker compose -f $infra --profile fila stop rabbitmq }
+        # Laboratório: usuário/senha do docker-compose.yml, porta só em 127.0.0.1. Em servidor: usuário próprio e TLS (amqps).
+        Variaveis = @{
+            "AiKit__Ingest__RabbitMQ__ConnectionString" = "amqp://aikit:aikit@localhost:5672/"
+            "AiKit__Ingest__RunWorker"                  = "false"   # a API só publica; o worker consome
+            "AiKit__Ingest__AllowedFolder"              = (Join-Path $raiz "samples\AiKit.Sample.Api\docs")
+            "AiKit__Rag__Store"                         = "Postgres"
+            "AiKit__Rag__ConnectionString"              = "Host=localhost;Port=5433;Database=aikit;Username=aikit;Password=aikit"
+        }
+        # Depois das variáveis: o worker herda o ambiente desta janela
+        Depois    = {
+            $cmd = "`$host.UI.RawUI.WindowTitle = 'AiKit Worker'; dotnet run --project '" + (Join-Path $raiz "tools\AiKit.Worker") + "'"
+            Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd | Out-Null
+            Ok "Worker aberto em outra janela (feche-a para parar o worker)."
+        }
+        Links     = @("RabbitMQ:     http://localhost:15672 (aikit / aikit)", "Fila:         POST /api/rag/ingest/fila e /api/rag/ingest/pasta (resposta 202)")
+    }
 }
 $padrao = @("obs", "banco")
 
@@ -97,6 +122,7 @@ if ($Recursos) {
         $marca = if ($padrao -contains $k) { " (padrão)" } else { "" }
         Write-Host ("  {0,-8}{1}{2}" -f $k, $r.Nome, $marca)
         Write-Host ("  {0,-8}liga: {1}" -f "", (($r.Variaveis.Keys | Sort-Object) -join ", ")) -ForegroundColor DarkGray
+        if ($r.Requer) { Write-Host ("  {0,-8}precisa de: {1}" -f "", ($r.Requer -join ", ")) -ForegroundColor DarkGray }
         Write-Host ("  {0,-8}sem Docker: {1}" -f "", $r.Fallback) -ForegroundColor DarkGray
     }
     Write-Host ""
@@ -112,6 +138,12 @@ $desconhecidos = @($pedidos | Where-Object { -not $catalogo.Contains($_) })
 if ($desconhecidos.Count -gt 0) {
     Erro ("Recurso desconhecido em -Com: " + ($desconhecidos -join ", ") + ". Disponíveis: " + (@($catalogo.Keys) -join ", ") + ", nenhum.")
     exit 1
+}
+# Dependências: um recurso pode precisar de outro (ex.: fila precisa do banco). Liga junto e avisa.
+foreach ($k in @($pedidos)) {
+    foreach ($r in @($catalogo[$k].Requer)) {
+        if ($r -and $pedidos -notcontains $r) { $pedidos += $r; Aviso "'$k' precisa de '$r': ligado junto." }
+    }
 }
 
 # Docker de pé? (comando existe E o serviço responde; no escritório o Hyper-V pode estar bloqueado)
@@ -206,6 +238,7 @@ foreach ($k in $catalogo.Keys) {
 
 $env:AiKit__Chat__Model = $Modelo
 $env:AiKit__Embeddings__Model = $Embeddings
+if (-not $SoVerificar) { foreach ($k in $ativos) { if ($catalogo[$k].Depois) { & $catalogo[$k].Depois } } }
 
 # ── 3. Resumo e execução ──
 Titulo "Pronto"
