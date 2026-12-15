@@ -1,0 +1,137 @@
+# Rodando o AiKit em cada ambiente: casa × escritório
+
+O AiKit roda em qualquer máquina com .NET 10 e Ollama. Docker é **opcional**: ele só liga tecnologias extras
+(telemetria, banco compartilhado e, nas próximas rodadas, Redis, fila, grafo…). Sem Docker, cada uma delas tem um
+**fallback** (memória ou arquivo) e o kit funciona igual para quem usa.
+
+| | Casa (notebook) | Escritório |
+|---|---|---|
+| Docker | ✅ funciona | ❌ bloqueado pela TI (Hyper-V/WSL) |
+| Modelo | Ollama nativo (o do Docker é opcional, profile `ollama`) | Ollama nativo para Windows |
+| Base vetorial do RAG | arquivo JSON (perfil `escritorio`) ou pgvector (perfil `casa`) | arquivo JSON (`data/aikit-vectors.json`) |
+| Recursos opcionais | ligados pelo `-Com` do script | todos no fallback |
+| Comando | `scripts\aikit.ps1` (padrão `-Com obs,banco`) | `scripts\aikit.ps1` (detecta que não há Docker) |
+
+---
+
+## 1. O comando único (os dois lugares)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1
+```
+
+O script faz três coisas, nesta ordem:
+1. **Ollama:** confere se está de pé e escolhe o modelo que a máquina tem (`qwen2.5:7b`, senão `qwen2.5:3b`).
+2. **Docker e recursos opcionais:** se o Docker responde, sobe os recursos pedidos em `-Com` e define as variáveis
+   de ambiente que os ligam. Sem Docker, limpa essas variáveis e tudo fica no fallback.
+3. **Exemplo:** roda `samples/AiKit.Sample.Api` em `http://localhost:5280` (Studio em `/aikit/studio`).
+
+| Opção | O que faz |
+|---|---|
+| `-Recursos` | Lista os recursos opcionais: o que fazem, que variável ligam e o fallback |
+| `-Com obs,banco` | Liga só esses recursos (padrão: `obs,banco`). `-Com nenhum`: Docker disponível, mas nada ligado |
+| `-SemDocker` | Ignora o Docker mesmo que exista: simula o escritório em casa |
+| `-SoVerificar` | Confere a máquina e mostra o que faria, sem subir nada |
+| `-Modelo qwen2.5:3b` | Força um modelo de chat |
+| `-Parar` | Derruba os containers de todos os recursos (os dados ficam nos volumes) |
+
+> **Por que variável de ambiente e não appsettings?** O ASP.NET Core lê a configuração em camadas: `appsettings.json` →
+> `appsettings.{Ambiente}.json` → user-secrets → **variáveis de ambiente** (a última vence). O separador `__` vira `:`,
+> então `AiKit__Observability__Enabled=true` é o mesmo que `"AiKit": { "Observability": { "Enabled": true } }`.
+> O script define as variáveis só naquela janela do PowerShell: nada fica gravado e o Git não vê diferença.
+
+---
+
+## 2. No escritório (sem Docker)
+
+Pré-requisitos: .NET 10 SDK e [Ollama para Windows](https://ollama.com/download/windows) (sem virtualização).
+
+```powershell
+ollama pull qwen2.5:7b          # ou qwen2.5:3b, se a máquina for lenta
+ollama pull nomic-embed-text
+git checkout main; git pull
+powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1
+```
+
+O que muda em relação a casa:
+- **RAG em arquivo JSON** (`AiKit:Rag:Store = File`, no `appsettings.Escritorio.json`). A base fica em
+  `samples/AiKit.Sample.Api/data/` (fora do Git) e é recriada sozinha a partir de `docs/` se estiver vazia.
+- **Agentes em memória:** propostas e atividade somem ao fechar. Com uma instância só, isso basta.
+- **Sem telemetria:** o Studio mostra os números da própria instância; Grafana e Jaeger ficam para casa.
+
+**Se der erro:**
+
+| Sintoma | Causa provável | Saída |
+|---|---|---|
+| `O Ollama não respondeu` | Ollama fechado | Abra o ícone perto do relógio ou rode `ollama serve` |
+| `503 Servidor de IA indisponível` | Modelo não baixado | `ollama pull qwen2.5:7b` |
+| Respostas do RAG estranhas depois de trocar o modelo de embeddings | Base indexada com outro modelo | Apague `samples/AiKit.Sample.Api/data/` e rode de novo |
+| `docker` existe mas o script diz "indisponível" | Docker Desktop instalado, mas sem Hyper-V/WSL | Normal no escritório; o script segue sem ele |
+
+---
+
+## 3. Em casa (com Docker)
+
+Pré-requisitos: .NET 10 SDK, Ollama nativo e Docker Desktop.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1               # obs + banco
+powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -Com obs      # só telemetria
+powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -SemDocker    # ensaio do escritório
+```
+
+Grafana em `http://localhost:3000`, Jaeger em `http://localhost:16686`, Prometheus em `http://localhost:9090`.
+
+**Antes de levar uma mudança para o escritório**, rode com `-SemDocker` em casa. Se funcionar assim, funciona lá.
+
+### Docker Compose e profiles (o que é e por que usamos)
+
+O **Docker Compose** descreve vários containers num arquivo YAML e sobe todos com um comando. Um **profile** é uma
+etiqueta num serviço: o serviço só sobe quando o profile é pedido. Assim um único `docker-compose.yml` guarda todas as
+tecnologias do laboratório sem obrigar ninguém a subir tudo.
+
+```powershell
+docker compose up -d                       # serviços sem profile: só o PostgreSQL/pgvector
+docker compose --profile ollama up -d      # + Ollama em container (não use junto com o Ollama nativo: mesma porta)
+docker compose --profile "*" up -d         # tudo o que existir
+docker compose config --services           # o que subiria agora
+```
+
+A pilha de observabilidade fica num compose separado (`deploy/observability`), porque também é testada sozinha no CI.
+
+---
+
+## 4. Tabela de tecnologias: como ligar e qual o fallback
+
+Toda tecnologia nova entra **desligada por padrão**. Para ligar há sempre dois caminhos: o recurso do script
+(`-Com`) ou a configuração direta (appsettings/variável). Sem a configuração, o kit usa o fallback, que roda sem Docker.
+
+| Tecnologia | Recurso (`-Com`) | Configuração que liga | Fallback (escritório) | Rodada |
+|---|---|---|---|---|
+| OpenTelemetry → Jaeger, Prometheus, Grafana | `obs` | `AiKit:Observability:Enabled = true` | sem telemetria | ✅ pronto |
+| PostgreSQL (propostas e atividade dos agentes) | `banco` | `AiKit:Agents:Postgres:ConnectionString` | memória | ✅ pronto |
+| pgvector (base vetorial do RAG) | — (perfil `casa`) | `AiKit:Rag:Store = Postgres` | arquivo JSON | ✅ pronto |
+| Ollama em container | — (profile `ollama`) | `AiKit:Chat:Endpoint` | Ollama nativo | ✅ pronto |
+| Redis (cache compartilhado, chaves do Data Protection) | `redis` | `AiKit:Cache:Redis` | cache em memória (`HybridCache` só L1) | R1 |
+| Kubernetes (kind) + Helm | — (`scripts\kind.ps1`) | chart `deploy/helm/aikit` | uma instância com `dotnet run` | R1 |
+| RabbitMQ (fila de ingestão) | `fila` | `AiKit:Queue:Provider = RabbitMQ` | `Channel<T>` no mesmo processo | R2 |
+| LocalStack + Terraform (SQS/SNS) | `aws` | `AiKit:Queue:Provider = Sqs` | `terraform validate` roda sem Docker | R3 |
+| Memória de longo prazo | — | `AiKit:Agents:Memory:Store` | arquivo JSON | R4 |
+| Microsoft Agent Framework (checkpoint) | — | `AiKit:Agents:Workflows:Checkpoints` | checkpoint em arquivo | R4 |
+| Neo4j (GraphRAG) | `grafo` | `AiKit:Graph:Provider = Neo4j` | grafo em memória/JSON | R5 |
+| LangFuse | `langfuse` | exportador no coletor OTLP | só OpenTelemetry | R6 |
+| gRPC | — | `AiKit:Grpc:Enabled = true` | (não precisa de Docker) | R7 |
+| Whisper (áudio e vídeo → RAG) | — | `AiKit:Rag:Whisper:ModelPath` | (não precisa de Docker) | R8 |
+
+O plano completo de cada rodada está em [ROTEIRO.md](ROTEIRO.md).
+
+---
+
+## 5. Trocando de máquina (casa ↔ escritório)
+
+1. Trabalho sempre numa branch e num PR (nunca direto na `main`).
+2. Depois do merge, nas duas máquinas: `git checkout main; git pull`.
+3. Ajustes **só seus** (ex.: o modelo do escritório) não vão para o arquivo versionado. O script já escolhe o
+   modelo que a máquina tem (ou use `-Modelo`). Rodando `dotnet run` direto, use variável de ambiente na janela:
+   `$env:AiKit__Chat__Model = "qwen2.5:7b"`. Se você mudou um `appsettings` só para testar, desfaça antes do `git pull`
+   com `git restore <arquivo>`.

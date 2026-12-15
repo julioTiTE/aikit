@@ -59,13 +59,16 @@ powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1
 - **Com Docker** (ex.: notebook): sobe Grafana, Jaeger, Prometheus e o PostgreSQL local, e liga a telemetria e o estado compartilhado dos agentes.
 - **Sem Docker** (ex.: máquina com Hyper-V bloqueado pela TI): roda do mesmo jeito, sem telemetria e com o estado em memória.
 - Nada muda no appsettings: tudo vai por variável de ambiente, só naquela janela.
-- Opções: `-SemDocker`, `-Modelo qwen2.5:3b`, `-SoVerificar` (só confere a máquina), `-Parar` (derruba os containers).
+- Opções: `-Com obs,banco` (escolhe os recursos opcionais), `-Recursos` (lista o que cada um liga e o fallback), `-SemDocker`, `-Modelo qwen2.5:3b`, `-SoVerificar` (só confere a máquina), `-Parar` (derruba os containers).
 - O `-ExecutionPolicy Bypass` vale só para esse comando (não muda a política da máquina nem pede administrador).
+
+> **Casa × escritório, passo a passo:** [docs/AMBIENTES.md](docs/AMBIENTES.md) (tabela de cada tecnologia: como ligar e qual o fallback sem Docker).
+> **Próximas rodadas:** [docs/ROTEIRO.md](docs/ROTEIRO.md).
 
 **Jeito manual** (pré-requisitos: .NET 10 SDK e Docker):
 
 ```bash
-docker compose up -d
+docker compose --profile ollama up -d      # PostgreSQL + Ollama em container (com Ollama nativo: só "docker compose up -d")
 docker exec -it aikit-ollama ollama pull qwen3:8b
 docker exec -it aikit-ollama ollama pull nomic-embed-text
 
@@ -580,7 +583,7 @@ docker run -p 8080:8080 -e AiKit__Chat__Endpoint=http://host.docker.internal:114
 ```
 O modelo (Ollama) fica fora da imagem. O CI constrói a imagem, sobe e confere `/health` e que não roda como root.
 
-**Ainda falta para rodar com várias réplicas de verdade** (próximo passo da Fase 7): chaves do Data Protection compartilhadas
+**Ainda falta para rodar com várias réplicas de verdade** (rodada R1 do [roteiro](docs/ROTEIRO.md)): chaves do Data Protection compartilhadas
 (o token antifalsificação de uma réplica precisa valer na outra), Helm/kind, cache e roteador com estado compartilhado.
 
 ## 4.9 Automação de engenharia: publicação e segurança
@@ -643,11 +646,8 @@ Como relatar uma vulnerabilidade: veja [SECURITY.md](SECURITY.md).
 | 4 | **MONITORA SINASC** | Agente que explica inconsistências das DNVs (regras C# como tools + texto do LLM) | Core + tools | Médio |
 | 5 | **SIVA/SH0882** | Servidor **MCP** em C# expondo consultas SIGA (somente leitura) para agentes | Core + MCP | Médio |
 
-Próximas evoluções do kit:
-- `AiKit.Mcp`: servidor MCP genérico (SDK oficial C# `ModelContextProtocol`)
-- `AiKit.Agents`: workflows multiagente com Microsoft Agent Framework 1.0
-- `AiKit.Evals`: avaliação automática no CI (`Microsoft.Extensions.AI.Evaluation`)
-- Defesa contra prompt injection em documentos/tool results, e limite de custo por usuário
+Próximas evoluções do kit (Kubernetes, Redis, filas, Terraform, memória de longo prazo, GraphRAG, LangFuse, gRPC,
+Whisper, revisor de código, segurança de IA): veja [docs/ROTEIRO.md](docs/ROTEIRO.md).
 
 ---
 

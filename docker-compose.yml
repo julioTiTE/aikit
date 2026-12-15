@@ -1,7 +1,14 @@
-# Infra local: PostgreSQL com pgvector + Ollama (modelos rodando na sua máquina, sem enviar dados para fora)
-#   docker compose up -d
-#   docker exec -it aikit-ollama ollama pull qwen3:8b
-#   docker exec -it aikit-ollama ollama pull nomic-embed-text
+# Infra local do AiKit (só na máquina com Docker; no escritório nada disso é necessário: veja docs/AMBIENTES.md).
+#
+# Cada tecnologia opcional fica num "profile" do Docker Compose: só sobe quem for pedido.
+#   docker compose up -d                       → só o PostgreSQL/pgvector (serviço sem profile sobe sempre)
+#   docker compose --profile ollama up -d      → + Ollama em container (se você NÃO usa o Ollama nativo)
+#   docker compose --profile "*" up -d         → tudo
+# O jeito fácil é o script, que liga o profile e as variáveis de ambiente juntos:
+#   powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -Com banco,obs
+#
+# Próximas rodadas acrescentam profiles aqui (redis, fila, grafo, aws, langfuse); veja docs/ROTEIRO.md.
+# Senhas abaixo são de LABORATÓRIO (banco descartável, porta só em 127.0.0.1). Nunca use em servidor.
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -11,15 +18,25 @@ services:
       POSTGRES_USER: aikit
       POSTGRES_PASSWORD: aikit
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aikit"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
+  # Ollama em container. Opcional: o aikit.ps1 usa o Ollama NATIVO (mesma porta 11434), então os dois não podem rodar juntos.
+  #   docker compose --profile ollama up -d
+  #   docker exec -it aikit-ollama ollama pull qwen2.5:7b
+  #   docker exec -it aikit-ollama ollama pull nomic-embed-text
   ollama:
     image: ollama/ollama:latest
     container_name: aikit-ollama
+    profiles: ["ollama"]
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama:/root/.ollama
     # Com GPU NVIDIA, descomente:

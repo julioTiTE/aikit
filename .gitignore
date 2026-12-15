@@ -4,3 +4,4 @@ obj/
 .idea/
 *.user
 appsettings.*.local.json
+samples/AiKit.Sample.Api/data/
