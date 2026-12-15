@@ -37,6 +37,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 dotnet build AiKit.slnx
 dotnet test AiKit.slnx
 dotnet run --project samples/AiKit.Sample.Api --launch-profile escritorio   # http://localhost:5280
+powershell -ExecutionPolicy Bypass -File scripts/aikit.ps1                   # Windows: detecta modelo e Docker sozinho
 dotnet run --project tools/AiKit.Eval -- --root <pasta> --revisor tools/AiKit.Eval/exemplos/revisor/casos.json
 ```
 
