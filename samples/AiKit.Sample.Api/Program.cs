@@ -7,6 +7,7 @@ using AiKit.Mcp;
 using AiKit.Observability;
 using AiKit.Agents.Postgres;
 using AiKit.Redis;
+using AiKit.RabbitMQ;
 using AiKit.Rag;
 using AiKit.Sample.Api;
 using AiKit.Studio;
@@ -16,6 +17,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddAiKit(builder.Configuration);
 builder.Services.AddAiKitRag(builder.Configuration);
+// Fila de indexação: a API responde 202 na hora e o worker indexa. Padrão: fila em memória e a própria API como
+// worker (escritório). Com AiKit__Ingest__RabbitMQ__ConnectionString: RabbitMQ, e o worker pode ser o tools/AiKit.Worker.
+builder.Services.AddAiKitIngest(builder.Configuration);
+if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Ingest:RabbitMQ:ConnectionString"]))
+    builder.Services.AddAiKitIngestRabbitMq(builder.Configuration);
 
 // Ferramentas do kit (dados fictícios) registradas UMA vez: servem ao agente da tela e ao servidor MCP
 builder.Services.AddAiKitAssistantTools(SampleTools.All.OfType<AIFunction>(), "unidade", "unidades", "gestacional", "hora");
@@ -89,6 +95,42 @@ app.MapPost("/api/chat/stream", async (ChatRequest req, IChatClient chat, HttpCo
 
 app.MapPost("/api/rag/ingest", async (IngestRequest req, RagService rag, CancellationToken ct) =>
     Results.Ok(new { fonte = req.Source, trechos = await rag.IngestAsync(req.Source, req.Text, ct) }));
+
+// Pela fila: responde 202 (recebido) na hora; o worker indexa depois. Veja em /api/rag/sources quando aparecer.
+app.MapPost("/api/rag/ingest/fila", async (IngestRequest req, IIngestQueue fila, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Source) || string.IsNullOrWhiteSpace(req.Text))
+        return Results.BadRequest(new { erro = "Informe a fonte e o texto." });
+    return await Enfileirar(fila, [IngestJob.ForText(req.Source.Trim(), req.Text)], ct);
+});
+
+// Reindexa a pasta docs/ pela fila: um pedido por arquivo (o worker lê o arquivo: a mensagem leva só o caminho)
+app.MapPost("/api/rag/ingest/pasta", async (IIngestQueue fila, IWebHostEnvironment env, CancellationToken ct) =>
+{
+    var pasta = Path.Combine(env.ContentRootPath, "docs");
+    var pedidos = Directory.Exists(pasta)
+        ? Directory.EnumerateFiles(pasta).Where(DocumentLoader.IsSupported).OrderBy(f => f).Select(IngestJob.ForFile).ToList()
+        : [];
+    return await Enfileirar(fila, pedidos, ct);
+});
+
+// Estado da fila em memória (pendentes e erros, só metadados). Na fila externa, o painel do RabbitMQ mostra isso.
+app.MapGet("/api/rag/fila", (IIngestQueue fila) => fila is InProcessIngestQueue memoria
+    ? Results.Ok(new { fila = fila.Name, pendentes = memoria.Pending, erros = memoria.Failures })
+    : Results.Ok(new { fila = fila.Name, painel = "http://localhost:15672 (filas aikit.ingestao, .espera e .erros)" }));
+
+static async Task<IResult> Enfileirar(IIngestQueue fila, List<IngestJob> pedidos, CancellationToken ct)
+{
+    try
+    {
+        foreach (var p in pedidos) await fila.EnqueueAsync(p, ct);
+        return Results.Accepted(value: new { fila = fila.Name, pedidos = pedidos.Select(p => new { id = p.Id, fonte = p.Source, tipo = p.Kind }) });
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        return Results.Json(new { erro = "Fila de indexação indisponível agora. Tente de novo em instantes." }, statusCode: 503);
+    }
+}
 
 app.MapGet("/api/rag/sources", async (IVectorStore store, CancellationToken ct) =>
     Results.Ok((await store.ListSourcesAsync(ct)).Select(s => new { fonte = s.Source, trechos = s.Chunks })));

@@ -7,7 +7,7 @@
 # O jeito fácil é o script, que liga o profile e as variáveis de ambiente juntos:
 #   powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -Com banco,obs
 #
-# Profiles: ollama, redis. Próximas rodadas acrescentam outros aqui (fila, grafo, aws, langfuse); veja docs/ROTEIRO.md.
+# Profiles: ollama, redis, fila. Próximas rodadas acrescentam outros aqui (fila, grafo, aws, langfuse); veja docs/ROTEIRO.md.
 # Senhas abaixo são de LABORATÓRIO (banco descartável, porta só em 127.0.0.1). Nunca use em servidor.
 services:
   postgres:
@@ -44,6 +44,28 @@ services:
       timeout: 3s
       retries: 30
 
+  # RabbitMQ (profile "fila"): fila de indexação com worker separado (AiKit.RabbitMQ + tools/AiKit.Worker).
+  #   docker compose --profile fila up -d      (ou: scripts\aikit.ps1 -Com fila)
+  #   Painel: http://localhost:15672 (usuário e senha de laboratório: aikit / aikit)
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    container_name: aikit-rabbitmq
+    profiles: ["fila"]
+    hostname: aikit-rabbitmq   # o RabbitMQ guarda os dados por nome de host: fixo para o volume valer entre reinícios
+    environment:
+      RABBITMQ_DEFAULT_USER: aikit
+      RABBITMQ_DEFAULT_PASS: aikit
+    ports:
+      - "127.0.0.1:5672:5672"     # AMQP (aplicações)
+      - "127.0.0.1:15672:15672"   # painel de administração
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
   # Ollama em container. Opcional: o aikit.ps1 usa o Ollama NATIVO (mesma porta 11434), então os dois não podem rodar juntos.
   #   docker compose --profile ollama up -d
   #   docker exec -it aikit-ollama ollama pull qwen2.5:7b
@@ -68,4 +90,5 @@ services:
 volumes:
   pgdata:
   redisdata:
+  rabbitdata:
   ollama:

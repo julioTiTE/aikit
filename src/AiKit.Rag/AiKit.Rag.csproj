@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>AiKit.Rag</PackageId>
-    <Description>RAG (busca semântica + respostas com fontes) usando PostgreSQL + pgvector.</Description>
+    <Description>RAG (busca híbrida + respostas com fontes) em arquivo ou PostgreSQL/pgvector, com sincronização incremental e fila de indexação (em memória ou externa, com worker separado).</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="Npgsql" Version="9.*" />
     <PackageReference Include="PdfPig" Version="0.1.*" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.*" />
   </ItemGroup>
 
 </Project>

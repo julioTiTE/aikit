@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.RabbitMQ</PackageId>
+    <Description>Fila de indexação do AiKit no RabbitMQ: a API publica e um worker separado (outro processo ou pod) indexa. Mensagens persistentes com confirmação, repetição com espera (fila com TTL) e fila de erros (DLQ). Sem a connection string, o kit segue com a fila em memória.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.Rag\AiKit.Rag.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RabbitMQ.Client" Version="7.*" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.*" />
+  </ItemGroup>
+
+</Project>

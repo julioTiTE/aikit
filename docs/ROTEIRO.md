@@ -6,7 +6,7 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.13.0)
+## O que já existe (até a 0.14.0)
 
 | Pacote | O que faz |
 |---|---|
@@ -17,6 +17,7 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 | `AiKit.Agents` | Agentes com aprovação humana, propostas de uso único com prazo, roteador semântico |
 | `AiKit.Agents.Postgres` | Propostas e atividade compartilhadas entre réplicas |
 | `AiKit.Redis` | Chaves do Data Protection, cache de respostas e `IDistributedCache` no Redis (0.13) |
+| `AiKit.RabbitMQ` + `tools/AiKit.Worker` | Fila de indexação no RabbitMQ com worker separado (0.14) |
 | `AiKit.Mcp` | Servidor MCP com as mesmas ferramentas (Claude, Cursor, Copilot) |
 | `AiKit.Observability` | OpenTelemetry → Jaeger, Prometheus, Grafana |
 | `AiKit.Studio` | Central de IA (3D, com modo leve 2D) |
@@ -40,11 +41,15 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
   `kubernetes.yml` (kind no CI provando sem/com Redis), testes com Redis real (`AIKIT_TEST_REDIS`).
 - Fallback: uma instância, chaves e cache na própria instância.
 
-### ⏳ R2 · Filas: ingestão com worker separado (0.14)
-- Fila desacopla quem pede de quem processa: a API responde "recebido" e o worker extrai, fatia e gera embeddings.
-  Worker caído não perde mensagem; dá para escalar só o worker.
-- `IIngestQueue`: `Channel<T>` no processo (fallback) e RabbitMQ (`RabbitMQ.Client` direto). Fila de erros (DLQ),
-  repetição com espera crescente. `tools/AiKit.Worker`. Recurso `-Com fila`.
+### ✅ R2 · Filas: indexação com worker separado (0.14)
+- Fila desacopla quem pede de quem processa: a API responde 202 e o worker lê, fatia e gera embeddings.
+  Worker caído não perde pedido; dá para escalar só os workers.
+- `IIngestQueue` no `AiKit.Rag`: `InProcessIngestQueue` (`Channel<T>`, fallback do escritório, a API é o worker) e
+  `AiKit.RabbitMQ` (`RabbitMQ.Client` 7, sem MassTransit): filas duráveis, publisher confirms, ack manual, prefetch,
+  repetição por fila com TTL + dead-letter, DLQ com retenção. `tools/AiKit.Worker`. Recurso `-Com fila`.
+- Segurança: pedidos de arquivo só dentro de `AllowedFolder`; erros guardam só o tipo da exceção.
+- Testes: fila em memória sempre; RabbitMQ real no CI (`AIKIT_TEST_RABBITMQ`): entrega, repetição → DLQ, dois workers.
+- Ficou para depois: worker e RabbitMQ no chart Helm (precisa de pgvector no cluster).
 
 ### ⏳ R3 · Terraform + LocalStack (IaC)
 - **Terraform** descreve a infraestrutura em código; `plan` mostra a diferença e `apply` cria. **LocalStack** imita a AWS
