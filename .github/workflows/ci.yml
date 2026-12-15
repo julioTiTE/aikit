@@ -40,10 +40,15 @@ jobs:
         ports: ["5672:5672"]
         options: >-
           --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 5s --health-timeout 10s --health-retries 20
+      # ElasticMQ: SQS compatível, livre e sem conta (o LocalStack passou a exigir token) para os testes do AiKit.Sqs
+      elasticmq:
+        image: softwaremill/elasticmq-native:1.7.1
+        ports: ["9324:9324"]
     env:
       AIKIT_TEST_PG: "Host=localhost;Port=5432;Database=aikit;Username=aikit;Password=aikit-ci"
       AIKIT_TEST_REDIS: "localhost:6379"
       AIKIT_TEST_RABBITMQ: "amqp://aikit:aikit-ci@localhost:5672/"
+      AIKIT_TEST_SQS: "http://localhost:9324"
     steps:
       - uses: actions/checkout@v4
 

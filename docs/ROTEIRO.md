@@ -6,7 +6,7 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.14.0)
+## O que já existe (até a 0.15.0)
 
 | Pacote | O que faz |
 |---|---|
@@ -18,6 +18,7 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 | `AiKit.Agents.Postgres` | Propostas e atividade compartilhadas entre réplicas |
 | `AiKit.Redis` | Chaves do Data Protection, cache de respostas e `IDistributedCache` no Redis (0.13) |
 | `AiKit.RabbitMQ` + `tools/AiKit.Worker` | Fila de indexação no RabbitMQ com worker separado (0.14) |
+| `AiKit.Sqs` + `infra/terraform` | Fila no Amazon SQS/LocalStack, infraestrutura em Terraform (0.15) |
 | `AiKit.Mcp` | Servidor MCP com as mesmas ferramentas (Claude, Cursor, Copilot) |
 | `AiKit.Observability` | OpenTelemetry → Jaeger, Prometheus, Grafana |
 | `AiKit.Studio` | Central de IA (3D, com modo leve 2D) |
@@ -51,31 +52,36 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 - Testes: fila em memória sempre; RabbitMQ real no CI (`AIKIT_TEST_RABBITMQ`): entrega, repetição → DLQ, dois workers.
 - Ficou para depois: worker e RabbitMQ no chart Helm (precisa de pgvector no cluster).
 
-### ⏳ R3 · Terraform + LocalStack (IaC)
+### ✅ R3 · Terraform + LocalStack: filas SQS (0.15)
 - **Terraform** descreve a infraestrutura em código; `plan` mostra a diferença e `apply` cria. **LocalStack** imita a AWS
-  no Docker: SQS/SNS sem conta nem custo.
-- `infra/terraform` (SQS + DLQ, SNS, IAM mínimo), `AiKit.Queue.Sqs`, CI com `fmt`/`validate`/`tflint`/`checkov`.
-  Bedrock como provedor opcional, com aviso de custo. Recurso `-Com aws`.
+  no Docker (fixado na 4.14.0: desde a 2026.03 as versões novas exigem conta e token).
+- `infra/terraform`: SQS + fila de erros (redrive policy), alarme CloudWatch → SNS (e-mail opcional), políticas IAM de
+  menor privilégio (publicar × consumir), saídas com as variáveis do AiKit. Lock file do provider no Git.
+- `AiKit.Sqs`: `SqsIngestQueue` (long polling, apagar = ack, repetição pela visibilidade, tentativa pelo
+  `ApproximateReceiveCount`, recusado direto para os erros). Worker e exemplo aceitam SQS ou RabbitMQ. Recurso `-Com aws`.
+- CI: `terraform.yml` (fmt, validate, tflint, checkov, apply/plan/destroy no LocalStack 4.14.0); testes do código SQS
+  contra o ElasticMQ (`AIKIT_TEST_SQS`).
+- Ficou de fora: Bedrock (custo por token e aprovação para dado de saúde).
 
-### ⏳ R4 · Memória de longo prazo + Microsoft Agent Framework (0.15)
+### ⏳ R4 · Memória de longo prazo + Microsoft Agent Framework (0.16)
 - `IAgentMemory`: preferências e fatos entre conversas; arquivo JSON (fallback) ou pgvector. Passa pelo mascaramento,
   tem prazo, o usuário vê e apaga (direito ao esquecimento), sem dado de paciente. O eval mede se ajuda.
 - `AiKit.Agents.Framework`: workflows com checkpoint (pausar esperando aprovação e retomar após reiniciar). Bônus: A2A.
 
-### ⏳ R5 · GraphRAG (0.16)
+### ⏳ R5 · GraphRAG (0.17)
 - Grafo de relações (tabela → coluna → tela → regra → erro) para responder "se eu mudar a coluna X, o que quebra?".
 - O kit traz o modelo genérico (`IKnowledgeGraph`, extratores de schema SQL e de C# via Roslyn). O grafo de cada
   sistema fica no sistema. Grafo em memória/JSON (fallback) ou Neo4j (`-Com grafo`). Ferramenta `analisar_impacto` via MCP.
 
-### ⏳ R6 · Observabilidade de IA: LangFuse + alertas de qualidade (0.17)
+### ⏳ R6 · Observabilidade de IA: LangFuse + alertas de qualidade (0.18)
 - LangFuse mostra qualidade de LLM (notas, custo, versões de prompt, datasets); entra como destino OTLP no coletor,
   com o mesmo filtro LGPD. Regras de alerta no Prometheus (aprovação baixa, 👎, p95). Nota do eval como métrica.
 
-### ⏳ R7 · gRPC (0.18)
+### ⏳ R7 · gRPC (0.19)
 - RPC binário (Protobuf sobre HTTP/2) com contrato tipado, para serviços internos. `AiKit.Grpc` expõe o assistente e as
   ferramentas de leitura com as mesmas regras de auditoria e LGPD do MCP. Não precisa de Docker.
 
-### ⏳ R8 · Whisper: áudio e vídeo → RAG (0.19)
+### ⏳ R8 · Whisper: áudio e vídeo → RAG (0.20)
 - `Whisper.net` (whisper.cpp nativo, offline). Vídeos de treinamento viram fontes citando o tempo exato. Mascaramento
   LGPD na transcrição. Não precisa de Docker.
 

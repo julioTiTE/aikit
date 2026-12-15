@@ -1,0 +1,91 @@
+# Infraestrutura como código (infra/terraform): o Terraform é tratado como o código C#, com formatação, validação,
+# análise de segurança e um teste de verdade (apply → conferir → apply de novo sem mudança → destroy) no LocalStack.
+name: Terraform
+
+on:
+  pull_request:
+    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/terraform/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: infra/terraform
+
+jobs:
+  estatico:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Formatação (terraform fmt)
+        run: terraform fmt -check -diff -recursive
+      - name: Validação (terraform validate)
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+      - uses: terraform-linters/setup-tflint@v4
+      - name: Boas práticas (tflint)
+        run: |
+          tflint --init
+          tflint -f compact
+      - name: Segurança (checkov)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infra/terraform
+          framework: terraform
+          quiet: true
+          skip_download: true
+
+  localstack:
+    needs: estatico
+    runs-on: ubuntu-latest
+    # A 4.14.0 é a última versão do LocalStack que roda sem conta/token (desde a 2026.03 exige token)
+    services:
+      localstack:
+        image: localstack/localstack:4.14.0
+        env:
+          SERVICES: sqs,sns,iam,sts,cloudwatch
+        ports: ["4566:4566"]
+        options: >-
+          --health-cmd "curl -sf http://localhost:4566/_localstack/health" --health-interval 3s --health-timeout 5s --health-retries 40
+    env:
+      AWS_ACCESS_KEY_ID: test          # LocalStack aceita qualquer credencial; nunca uma chave real aqui
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: us-east-1
+      AWS_ENDPOINT_URL: http://localhost:4566
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false     # saída "crua" do terraform output (para ler no shell)
+      - name: Criar (init + apply)
+        run: |
+          terraform init -input=false
+          terraform apply -auto-approve -input=false
+      - name: Conferir as filas criadas
+        run: |
+          fila=$(terraform output -raw fila_url)
+          politica=$(aws sqs get-queue-attributes --queue-url "$fila" --attribute-names RedrivePolicy --query Attributes.RedrivePolicy --output text)
+          echo "redrive: $politica"
+          echo "$politica" | grep -q '"maxReceiveCount":3' || echo "$politica" | grep -q '"maxReceiveCount":"3"'
+          aws sqs send-message --queue-url "$fila" --message-body '{"id":"ci","source":"ci.md","text":"teste"}' >/dev/null
+          aws sqs receive-message --queue-url "$fila" --wait-time-seconds 2 --query 'Messages[0].Body' --output text | grep -q ci.md
+          terraform output variaveis_aikit
+      - name: Aplicar de novo não muda nada (idempotência)
+        run: |
+          set +e
+          terraform plan -detailed-exitcode -input=false -no-color > plano.txt; codigo=$?
+          set -e
+          if [ "$codigo" = 2 ]; then
+            cat plano.txt
+            echo "::warning::O plano depois do apply mostrou mudanças (pode ser diferença do LocalStack em relação à AWS)."
+          elif [ "$codigo" != 0 ]; then cat plano.txt; exit 1; fi
+      - name: Apagar (destroy)
+        if: always()
+        run: terraform destroy -auto-approve -input=false

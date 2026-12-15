@@ -5,3 +5,12 @@ obj/
 *.user
 appsettings.*.local.json
 samples/AiKit.Sample.Api/data/
+
+# Terraform: estado, planos, plugins baixados e valores locais (podem ter e-mail/segredo)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+*.tfvars
+!*.tfvars.example

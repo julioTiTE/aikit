@@ -115,7 +115,7 @@ Toda tecnologia nova entra **desligada por padrão**. Para ligar há sempre dois
 | Redis (chaves do Data Protection, cache de respostas, `IDistributedCache`) | `redis` | `AiKit:Redis:ConnectionString` | chaves e cache na própria instância (memória/arquivo) | ✅ R1 |
 | Kubernetes (kind) + Helm | — (`scripts\kind.ps1`) | chart `deploy/helm/aikit` | uma instância com `dotnet run` | ✅ R1 |
 | RabbitMQ (fila de indexação) + worker separado | `fila` (liga `banco` junto) | `AiKit:Ingest:RabbitMQ:ConnectionString` | fila em memória (`Channel<T>`) e a própria API indexa | ✅ R2 |
-| LocalStack + Terraform (SQS/SNS) | `aws` | `AiKit:Ingest:Sqs` | `terraform validate` roda sem Docker | R3 |
+| LocalStack + Terraform (SQS, SNS, CloudWatch, IAM) + worker | `aws` (liga `banco` junto) | `AiKit:Ingest:Sqs:QueueUrl` ou `QueueName` | fila em memória; `terraform fmt/validate` rodam sem Docker | ✅ R3 |
 | Memória de longo prazo | — | `AiKit:Agents:Memory:Store` | arquivo JSON | R4 |
 | Microsoft Agent Framework (checkpoint) | — | `AiKit:Agents:Workflows:Checkpoints` | checkpoint em arquivo | R4 |
 | Neo4j (GraphRAG) | `grafo` | `AiKit:Graph:Provider = Neo4j` | grafo em memória/JSON | R5 |
@@ -223,3 +223,71 @@ No escritório, os mesmos endpoints funcionam com a fila em memória: `GET /api/
 | **DLQ** (fila de erros) | Onde fica o que não deu certo, para alguém olhar, sem travar a fila principal |
 | **Idempotência** | Processar duas vezes dá o mesmo resultado; necessário porque a entrega é "pelo menos uma vez" |
 | **Claim check** | A mensagem leva só o caminho do arquivo; o arquivo fica numa pasta que os dois enxergam |
+
+---
+
+## 8. Terraform + LocalStack (filas SQS)
+
+**Terraform** descreve a infraestrutura em arquivos `.tf` ("infraestrutura como código"). Em vez de clicar no console
+da AWS, você escreve o que quer, o Terraform compara com o que existe e faz só a diferença. **LocalStack** imita a AWS
+dentro do Docker: dá para treinar sem conta e sem custo.
+
+```powershell
+winget install Hashicorp.Terraform                                        # uma vez (escritório também: não precisa de Docker)
+powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -Com aws     # casa: LocalStack + apply + API e worker no SQS
+```
+
+> **Aviso sobre o LocalStack (2026):** desde a versão 2026.03 o LocalStack exige conta e token (o plano Hobby é grátis,
+> mas não inclui CI). O laboratório fixa a **4.14.0**, a última que roda sem token. Com a sua conta:
+> `$env:LOCALSTACK_IMAGE="localstack/localstack:latest"; $env:LOCALSTACK_AUTH_TOKEN="<token>"` antes do script.
+> No CI, os testes do código SQS usam o **ElasticMQ** (SQS compatível, livre), e o Terraform é testado na 4.14.0.
+
+### O que o `infra/terraform` cria
+
+| Arquivo | Recursos | Por quê |
+|---|---|---|
+| `sqs.tf` | `aikit-ingestao` e `aikit-ingestao-erros` | Fila com long polling, cifrada, e fila de erros ligada pela **redrive policy** |
+| `alertas.tf` | Alarme do CloudWatch + tópico SNS (+ e-mail opcional) | Pedido na fila de erros vira alerta |
+| `iam.tf` | Políticas `publicar` (API) e `consumir` (worker) | **Menor privilégio**: a API não apaga mensagens; o worker não publica pedidos |
+| `outputs.tf` | `fila_url`, `variaveis_aikit`… | O que a API e o worker precisam saber |
+
+### RabbitMQ × SQS: o mesmo contrato, mecânicas diferentes
+
+| | RabbitMQ (`-Com fila`) | SQS (`-Com aws`) |
+|---|---|---|
+| Confirmar | `ack` | **apagar** a mensagem |
+| Enquanto processa | Mensagem "sem ack" no canal | Mensagem **invisível** (visibility timeout) |
+| Repetir | Fila `.espera` com TTL + dead-letter | Não apagar e mudar a invisibilidade para a espera |
+| Tentativa atual | Contada pelo kit (no corpo) | `ApproximateReceiveCount` (o SQS conta) |
+| Ir para os erros | O kit publica na `.erros` | **O próprio SQS** move (redrive policy, `max_tentativas`) |
+| Quem cria as filas | O código (declare idempotente) | **O Terraform** (o código só usa) |
+| Quem opera | Você (container, disco, atualização) | A AWS (serviço gerenciado; paga por uso) |
+
+### Os conceitos do Terraform, na ordem em que aparecem
+
+| Conceito | O que é | Onde |
+|---|---|---|
+| **Provider** | Plugin que sabe falar com uma nuvem (aqui, `hashicorp/aws`) | `versions.tf`, `providers.tf` |
+| **Resource** | Algo que o Terraform cria e cuida (fila, tópico, política) | `sqs.tf`, `alertas.tf`, `iam.tf` |
+| **Data source** | Algo que o Terraform só lê ou calcula (o JSON da política IAM) | `iam.tf` |
+| **Variable / output** | Entradas (com validação) e saídas do módulo | `variables.tf`, `outputs.tf` |
+| **State** | O que o Terraform sabe que criou (`terraform.tfstate`, fora do Git). Em equipe: remoto e com trava | `versions.tf` (exemplo de backend S3) |
+| **Lock file** | Versão exata do provider (`.terraform.lock.hcl`, no Git): todo mundo usa a mesma | `infra/terraform` |
+| **plan / apply / destroy** | Mostrar a diferença / aplicar / apagar tudo | `terraform.yml`, `aikit.ps1` |
+| **Idempotência** | Aplicar de novo sem mudar nada não altera nada (o CI confere) | `terraform.yml` |
+| **Drift** | Alguém mudou na mão: o próximo `plan` mostra a diferença | experimento 3 |
+
+**O CI (`terraform.yml`)** trata o Terraform como código: `fmt` (formatação), `validate`, **tflint** (boas práticas),
+**checkov** (segurança: cifragem, IAM amplo demais…) e um `apply` → conferir → `plan` sem mudanças → `destroy` no LocalStack.
+
+**Experimentos para aprender:**
+1. `terraform -chdir=infra/terraform plan -var max_tentativas=5`: veja o plano mudar só a redrive policy, e aplique.
+2. Pare o Ollama, mande um pedido e acompanhe: `aws --endpoint-url http://localhost:4566 sqs get-queue-attributes
+   --queue-url <fila_url> --attribute-names All` (mensagens invisíveis, recebimentos) até ele cair na fila de erros.
+3. **Drift:** mude a fila na mão (`aws --endpoint-url http://localhost:4566 sqs set-queue-attributes ... VisibilityTimeout=10`)
+   e rode `terraform plan`: o Terraform mostra que vai desfazer a mudança manual.
+4. **Custo zero de verdade:** com `localstack=false` e credenciais reais, o mesmo código cria na AWS. SQS tem 1 milhão de
+   chamadas grátis por mês; ainda assim, sempre `terraform destroy` no fim e nunca dado real de paciente.
+
+**Ficou de fora (de propósito):** Amazon Bedrock como provedor de modelo. Tem custo por token e exige aprovação formal
+para dado de saúde; entra quando houver um caso real, pelo `AiProviderFactory`.

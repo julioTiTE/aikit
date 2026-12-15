@@ -1,0 +1,7 @@
+# Copie para terraform.tfvars (fica fora do Git) e ajuste. Sem o arquivo, valem os padrões do variables.tf.
+localstack     = true
+ambiente       = "laboratorio"
+prefixo        = "aikit"
+max_tentativas = 3
+dias_erros     = 7
+# email_alertas = "voce@exemplo.org"   # dado pessoal: só no terraform.tfvars local ou em TF_VAR_email_alertas

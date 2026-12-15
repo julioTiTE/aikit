@@ -19,6 +19,7 @@ COPY src/AiKit.Agents.Postgres/AiKit.Agents.Postgres.csproj src/AiKit.Agents.Pos
 COPY src/AiKit.Observability/AiKit.Observability.csproj src/AiKit.Observability/
 COPY src/AiKit.Redis/AiKit.Redis.csproj src/AiKit.Redis/
 COPY src/AiKit.RabbitMQ/AiKit.RabbitMQ.csproj src/AiKit.RabbitMQ/
+COPY src/AiKit.Sqs/AiKit.Sqs.csproj src/AiKit.Sqs/
 COPY samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj samples/AiKit.Sample.Api/
 RUN dotnet restore samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj
 COPY src/ src/

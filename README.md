@@ -616,7 +616,7 @@ O workflow `kubernetes.yml` sobe o kind no CI e prova o motivo do Redis: **sem**
 
 ## 4.9 Automação de engenharia: publicação e segurança
 
-**Publicar uma versão** (os 11 pacotes de `src/` vão juntos):
+**Publicar uma versão** (os 12 pacotes de `src/` vão juntos):
 ```bash
 # 1. suba <Version> no Directory.Build.props (ex.: 0.8.0) num PR e faça o merge
 git checkout main && git pull
@@ -699,7 +699,12 @@ Métricas: `aikit.ingest.enqueued`, `aikit.ingest.jobs` (por desfecho: ok, repet
 
 No exemplo: `POST /api/rag/ingest/fila` (`{ "source", "text" }`), `POST /api/rag/ingest/pasta` (um pedido por arquivo de `docs/`)
 e `GET /api/rag/fila`. Em casa: `scripts\aikit.ps1 -Com fila` sobe o RabbitMQ e o PostgreSQL, e abre o worker numa janela própria.
-Painel do RabbitMQ em `http://localhost:15672`. Detalhes em [docs/AMBIENTES.md](docs/AMBIENTES.md#7-fila-de-indexação-rabbitmq--worker).
+Painel do RabbitMQ em `http://localhost:15672`.
+
+**Amazon SQS (`AiKit.Sqs`, desde a 0.15):** a mesma fila na AWS, com as filas criadas pelo **Terraform** (`infra/terraform`:
+SQS + fila de erros, alerta CloudWatch → SNS, políticas IAM de menor privilégio). `builder.Services.AddAiKitIngestSqs(cfg)`
+com `AiKit:Ingest:Sqs:QueueUrl`; credenciais pela cadeia padrão da AWS. Em casa, `scripts\aikit.ps1 -Com aws` sobe o
+LocalStack, aplica o Terraform e liga a API e o worker no SQS. Veja [docs/AMBIENTES.md](docs/AMBIENTES.md#8-terraform--localstack-filas-sqs). Detalhes em [docs/AMBIENTES.md](docs/AMBIENTES.md#7-fila-de-indexação-rabbitmq--worker).
 
 ## 5. Roteiro: um piloto por sistema
 

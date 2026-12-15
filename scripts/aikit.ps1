@@ -51,6 +51,14 @@ function Ok([string]$t) { Write-Host "  [ok] $t" -ForegroundColor Green }
 function Aviso([string]$t) { Write-Host "  [!]  $t" -ForegroundColor Yellow }
 function Erro([string]$t) { Write-Host "  [x]  $t" -ForegroundColor Red }
 
+# Abre o worker de indexação (tools/AiKit.Worker) numa janela própria; ele herda as variáveis desta janela.
+$abrirWorker = {
+    $cmd = "`$host.UI.RawUI.WindowTitle = 'AiKit Worker'; dotnet run --project '" + (Join-Path $raiz "tools\AiKit.Worker") + "'"
+    Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd | Out-Null
+    Ok "Worker aberto em outra janela (feche-a para parar o worker)."
+}
+$terraform = Join-Path $raiz "infra\terraform"
+
 # ── Catálogo de recursos opcionais ──
 # Cada recurso: o que é, o que sobe no Docker, as variáveis que liga e o fallback sem Docker.
 # Para acrescentar uma tecnologia (próximas rodadas, docs/ROTEIRO.md): uma entrada nova aqui + um profile no compose.
@@ -105,12 +113,41 @@ $catalogo = [ordered]@{
             "AiKit__Rag__ConnectionString"              = "Host=localhost;Port=5433;Database=aikit;Username=aikit;Password=aikit"
         }
         # Depois das variáveis: o worker herda o ambiente desta janela
-        Depois    = {
-            $cmd = "`$host.UI.RawUI.WindowTitle = 'AiKit Worker'; dotnet run --project '" + (Join-Path $raiz "tools\AiKit.Worker") + "'"
-            Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd | Out-Null
-            Ok "Worker aberto em outra janela (feche-a para parar o worker)."
-        }
+        Depois    = $abrirWorker
         Links     = @("RabbitMQ:     http://localhost:15672 (aikit / aikit)", "Fila:         POST /api/rag/ingest/fila e /api/rag/ingest/pasta (resposta 202)")
+    }
+    aws = @{
+        Nome      = "LocalStack + Terraform (filas SQS, alerta SNS, IAM) + worker separado"
+        Fallback  = "fila em memória; a própria API indexa"
+        Requer    = @("banco")
+        Subir     = {
+            if (-not (Get-Command terraform -ErrorAction SilentlyContinue)) {
+                Aviso "Terraform não encontrado. Instale: winget install Hashicorp.Terraform (e abra um PowerShell novo)."
+                $script:falhou = $true; return
+            }
+            & docker compose -f $infra --profile aws up -d --wait localstack
+            if ($LASTEXITCODE -ne 0) { Aviso "O LocalStack não ficou pronto; veja: docker logs aikit-localstack"; $script:falhou = $true; return }
+            # Credenciais de mentira (o LocalStack aceita qualquer uma), só nesta janela
+            $env:AWS_ACCESS_KEY_ID = "test"; $env:AWS_SECRET_ACCESS_KEY = "test"; $env:AWS_REGION = "us-east-1"
+            & terraform "-chdir=$terraform" init -input=false | Out-Null
+            & terraform "-chdir=$terraform" apply -auto-approve -input=false -var "localstack=true"
+            if ($LASTEXITCODE -ne 0) { Aviso "O terraform apply falhou (veja acima)."; $script:falhou = $true; return }
+            Ok "Filas criadas pelo Terraform (terraform output, em infra\terraform, mostra os endereços)."
+        }
+        Parar     = { & docker compose -f $infra --profile aws stop localstack }
+        Variaveis = @{
+            "AWS_ACCESS_KEY_ID"                = "test"
+            "AWS_SECRET_ACCESS_KEY"            = "test"
+            "AWS_REGION"                       = "us-east-1"
+            "AiKit__Ingest__Sqs__QueueName"    = "aikit-ingestao"
+            "AiKit__Ingest__Sqs__ServiceUrl"   = "http://localhost:4566"
+            "AiKit__Ingest__RunWorker"         = "false"
+            "AiKit__Ingest__AllowedFolder"     = (Join-Path $raiz "samples\AiKit.Sample.Api\docs")
+            "AiKit__Rag__Store"                = "Postgres"
+            "AiKit__Rag__ConnectionString"     = "Host=localhost;Port=5433;Database=aikit;Username=aikit;Password=aikit"
+        }
+        Depois    = $abrirWorker
+        Links     = @("LocalStack:   http://localhost:4566 (aws --endpoint-url http://localhost:4566 sqs list-queues)", "Fila:         POST /api/rag/ingest/fila e /api/rag/ingest/pasta (resposta 202)")
     }
 }
 $padrao = @("obs", "banco")
@@ -144,6 +181,10 @@ foreach ($k in @($pedidos)) {
     foreach ($r in @($catalogo[$k].Requer)) {
         if ($r -and $pedidos -notcontains $r) { $pedidos += $r; Aviso "'$k' precisa de '$r': ligado junto." }
     }
+}
+if ($pedidos -contains "fila" -and $pedidos -contains "aws") {
+    Erro "Escolha uma fila externa: 'fila' (RabbitMQ) ou 'aws' (SQS no LocalStack), não as duas."
+    exit 1
 }
 
 # Docker de pé? (comando existe E o serviço responde; no escritório o Hyper-V pode estar bloqueado)
@@ -223,14 +264,23 @@ if ($comDocker) {
 } else {
     Aviso "Docker indisponível nesta máquina (não instalado, parado ou bloqueado). Tudo bem: roda como no escritório."
 }
+$ligados = @()
 foreach ($k in $catalogo.Keys) {
     $r = $catalogo[$k]
     if ($ativos -contains $k) {
         Ok ("{0,-6} ligado: {1}" -f $k, $r.Nome)
         if (-not $SoVerificar) {
+            $script:falhou = $false
             & $r.Subir
+            if ($script:falhou) {
+                # Não subiu: fica no fallback (sem as variáveis), e o resto segue
+                Aviso ("{0} não subiu: segue no fallback ({1})." -f $k, $r.Fallback)
+                foreach ($v in $r.Variaveis.Keys) { Remove-Item "Env:\$v" -ErrorAction SilentlyContinue }
+                continue
+            }
             foreach ($v in $r.Variaveis.Keys) { Set-Item "Env:\$v" $r.Variaveis[$v] }
         }
+        $ligados += $k
     } else {
         Write-Host ("  [-]  {0,-6} desligado: {1}" -f $k, $r.Fallback) -ForegroundColor DarkGray
     }
@@ -238,6 +288,7 @@ foreach ($k in $catalogo.Keys) {
 
 $env:AiKit__Chat__Model = $Modelo
 $env:AiKit__Embeddings__Model = $Embeddings
+$ativos = $ligados
 if (-not $SoVerificar) { foreach ($k in $ativos) { if ($catalogo[$k].Depois) { & $catalogo[$k].Depois } } }
 
 # ── 3. Resumo e execução ──

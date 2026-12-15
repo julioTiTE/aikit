@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\AiKit.Core\AiKit.Core.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Rag\AiKit.Rag.csproj" />
     <ProjectReference Include="..\..\src\AiKit.RabbitMQ\AiKit.RabbitMQ.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Sqs\AiKit.Sqs.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Observability\AiKit.Observability.csproj" />
   </ItemGroup>
 
