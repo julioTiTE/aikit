@@ -50,7 +50,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 Pré-requisitos: .NET 10 SDK e Docker.
 
 ```bash
-docker compose up -d
+docker compose --profile ollama up -d
 docker exec -it aikit-ollama ollama pull qwen3:8b
 docker exec -it aikit-ollama ollama pull nomic-embed-text
 

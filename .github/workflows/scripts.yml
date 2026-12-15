@@ -3,10 +3,10 @@ name: Scripts
 
 on:
   pull_request:
-    paths: ["scripts/**", ".github/workflows/scripts.yml"]
+    paths: ["scripts/**", "docker-compose.yml", ".github/workflows/scripts.yml"]
   push:
     branches: [main]
-    paths: ["scripts/**"]
+    paths: ["scripts/**", "docker-compose.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,3 +27,26 @@ jobs:
       - name: Rodar só a verificação (sem Ollama aqui)
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -SoVerificar
+      - name: Catálogo de recursos opcionais (-Recursos)
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -Recursos
+      - name: Recurso desconhecido em -Com precisa falhar
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -Com obs,naoexiste
+          if ($LASTEXITCODE -ne 1) { "esperava saída 1, veio $LASTEXITCODE"; exit 1 }
+          "recusou como esperado"; exit 0
+
+  # Profiles do Docker Compose: cada tecnologia opcional num profile (docs/AMBIENTES.md). Confere que o arquivo é válido
+  # e que "docker compose up -d" sem profile continua subindo só o PostgreSQL.
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar o docker-compose.yml (sem profile e com todos)
+        run: |
+          docker compose config -q
+          docker compose --profile "*" config -q
+          padrao=$(docker compose config --services | sort | tr '\n' ' ')
+          echo "sem profile: $padrao"
+          [ "$padrao" = "postgres " ] || { echo "sem profile deveria subir só o postgres"; exit 1; }

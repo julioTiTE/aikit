@@ -4,17 +4,21 @@
 
 .DESCRIPTION
   1. Confere o Ollama e escolhe o modelo que esta máquina TEM (qwen2.5:7b, senão qwen2.5:3b). Se faltar, oferece baixar.
-  2. Docker funcionando? Sobe a pilha de observabilidade (Grafana, Jaeger, Prometheus) e o PostgreSQL local, e liga a
-     telemetria e o estado compartilhado dos agentes. Sem Docker (ex.: bloqueio de TI), roda do mesmo jeito, em memória.
+  2. Docker funcionando? Liga os RECURSOS OPCIONAIS pedidos em -Com (padrão: obs,banco). Cada recurso sobe seus
+     containers (um "profile" do Docker Compose) e define as variáveis de ambiente que ligam a tecnologia no AiKit.
+     Sem Docker (ex.: bloqueio de TI), nenhum recurso liga e o kit usa o fallback de cada um (memória ou arquivo).
   3. Roda o exemplo em http://localhost:5280.
   Nada é gravado no appsettings: tudo vai por variável de ambiente, só nesta janela do PowerShell.
+  Tabela completa (tecnologia → como ligar → fallback): docs/AMBIENTES.md.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -SemDocker
+  powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -Com obs
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -Modelo qwen2.5:3b
+  powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -Recursos
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -SemDocker
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -Parar
 #>
@@ -23,12 +27,17 @@ param(
     [string]$Modelo = "",
     # Modelo de embeddings (roteador e busca). Precisa ser o mesmo que indexou a base local.
     [string]$Embeddings = "nomic-embed-text",
-    # Não usar Docker mesmo que esteja disponível.
+    # Recursos opcionais a ligar (precisam de Docker), separados por vírgula. Ex.: -Com obs  |  -Com obs,banco
+    # Vazio: o padrão (obs,banco). "nenhum": Docker disponível, mas não liga nada. Lista: -Recursos.
+    [string[]]$Com = @(),
+    # Não usar Docker mesmo que esteja disponível (igual ao escritório).
     [switch]$SemDocker,
-    # Derruba os containers do AiKit (observabilidade e PostgreSQL) e sai.
+    # Derruba os containers do AiKit e sai.
     [switch]$Parar,
     # Só confere a máquina e mostra o que faria (não sobe nada).
-    [switch]$SoVerificar
+    [switch]$SoVerificar,
+    # Lista os recursos opcionais (o que cada um faz, o que liga e o fallback) e sai.
+    [switch]$Recursos
 )
 
 $ErrorActionPreference = "Continue"
@@ -42,6 +51,57 @@ function Ok([string]$t) { Write-Host "  [ok] $t" -ForegroundColor Green }
 function Aviso([string]$t) { Write-Host "  [!]  $t" -ForegroundColor Yellow }
 function Erro([string]$t) { Write-Host "  [x]  $t" -ForegroundColor Red }
 
+# ── Catálogo de recursos opcionais ──
+# Cada recurso: o que é, o que sobe no Docker, as variáveis que liga e o fallback sem Docker.
+# Para acrescentar uma tecnologia (próximas rodadas, docs/ROTEIRO.md): uma entrada nova aqui + um profile no compose.
+$catalogo = [ordered]@{
+    obs = @{
+        Nome      = "Observabilidade (OpenTelemetry → Jaeger, Prometheus, Grafana)"
+        Fallback  = "sem telemetria (o kit funciona igual)"
+        Subir     = { & docker compose -f $obs up -d }
+        Parar     = { & docker compose -f $obs down }
+        Variaveis = @{ "AiKit__Observability__Enabled" = "true" }
+        Links     = @("Grafana:      http://localhost:3000", "Jaeger:       http://localhost:16686", "Prometheus:   http://localhost:9090")
+    }
+    banco = @{
+        Nome      = "PostgreSQL (estado compartilhado dos agentes: propostas e atividade)"
+        Fallback  = "propostas e atividade em memória (somem ao fechar)"
+        Subir     = {
+            & docker compose -f $infra up -d --wait postgres
+            if ($LASTEXITCODE -ne 0) { Aviso "O PostgreSQL não ficou pronto a tempo; veja: docker logs aikit-postgres" }
+        }
+        Parar     = { & docker compose -f $infra stop postgres }
+        # Banco LOCAL e descartável do docker-compose.yml da raiz (mesma senha que já está lá). Nunca use em servidor.
+        Variaveis = @{ "AiKit__Agents__Postgres__ConnectionString" = "Host=localhost;Port=5433;Database=aikit;Username=aikit;Password=aikit" }
+        Links     = @("PostgreSQL:   localhost:5433 (agentes)")
+    }
+}
+$padrao = @("obs", "banco")
+
+if ($Recursos) {
+    Titulo "Recursos opcionais (precisam de Docker; sem Docker, vale o fallback)"
+    foreach ($k in $catalogo.Keys) {
+        $r = $catalogo[$k]
+        $marca = if ($padrao -contains $k) { " (padrão)" } else { "" }
+        Write-Host ("  {0,-8}{1}{2}" -f $k, $r.Nome, $marca)
+        Write-Host ("  {0,-8}liga: {1}" -f "", (($r.Variaveis.Keys | Sort-Object) -join ", ")) -ForegroundColor DarkGray
+        Write-Host ("  {0,-8}sem Docker: {1}" -f "", $r.Fallback) -ForegroundColor DarkGray
+    }
+    Write-Host ""
+    Write-Host "  Uso: -Com obs,banco  |  -Com nenhum  |  -SemDocker. Detalhes: docs\AMBIENTES.md"
+    exit 0
+}
+
+# "-Com obs,banco" chega como UM texto quando o script roda com -File: separa nas vírgulas.
+$pedidos = @($Com | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -ne "" })
+if ($pedidos.Count -eq 0) { $pedidos = $padrao }
+elseif ($pedidos -contains "nenhum") { $pedidos = @() }
+$desconhecidos = @($pedidos | Where-Object { -not $catalogo.Contains($_) })
+if ($desconhecidos.Count -gt 0) {
+    Erro ("Recurso desconhecido em -Com: " + ($desconhecidos -join ", ") + ". Disponíveis: " + (@($catalogo.Keys) -join ", ") + ", nenhum.")
+    exit 1
+}
+
 # Docker de pé? (comando existe E o serviço responde; no escritório o Hyper-V pode estar bloqueado)
 function Test-Docker {
     if ($SemDocker) { return $false }
@@ -53,8 +113,7 @@ function Test-Docker {
 if ($Parar) {
     Titulo "Parando os containers do AiKit"
     if (Test-Docker) {
-        & docker compose -f $obs down
-        & docker compose -f $infra stop postgres
+        foreach ($k in $catalogo.Keys) { & $catalogo[$k].Parar }
         Ok "Containers parados (os dados ficam guardados; para apagar: docker compose -f deploy\observability\docker-compose.yml down -v)."
     } else { Aviso "Docker indisponível: nada para parar." }
     exit 0
@@ -103,30 +162,34 @@ if (-not $SoVerificar -and (-not $okChat -or -not $okEmb)) {
     exit 1
 }
 
-# ── 2. Docker (opcional) ──
-Titulo "Docker"
+# ── 2. Docker e recursos opcionais ──
+Titulo "Docker e recursos opcionais"
+# Começa do zero: limpa as variáveis de TODOS os recursos (vale o fallback), depois liga só os ativos.
+foreach ($k in $catalogo.Keys) {
+    foreach ($v in $catalogo[$k].Variaveis.Keys) { Remove-Item "Env:\$v" -ErrorAction SilentlyContinue }
+}
 $comDocker = Test-Docker
+$ativos = @()
 if ($comDocker) {
-    Ok "Docker funcionando: telemetria (Grafana, Jaeger) e estado dos agentes em PostgreSQL."
-    if (-not $SoVerificar) {
-        & docker compose -f $obs up -d
-        & docker compose -f $infra up -d postgres
-        Write-Host "       Esperando o PostgreSQL..." -NoNewline
-        for ($i = 0; $i -lt 30; $i++) {
-            $null = & docker exec aikit-postgres pg_isready -U aikit 2>$null
-            if ($LASTEXITCODE -eq 0) { break }
-            Start-Sleep -Seconds 1; Write-Host "." -NoNewline
-        }
-        Write-Host ""
-        $env:AiKit__Observability__Enabled = "true"
-        # Banco LOCAL e descartável do docker-compose.yml da raiz (mesma senha que já está lá). Nunca use em servidor.
-        $env:AiKit__Agents__Postgres__ConnectionString = "Host=localhost;Port=5433;Database=aikit;Username=aikit;Password=aikit"
-    }
+    Ok "Docker funcionando."
+    $ativos = $pedidos
+    if ($ativos.Count -eq 0) { Aviso "Nenhum recurso pedido (-Com nenhum): roda como no escritório." }
+} elseif ($SemDocker) {
+    Aviso "Sem Docker (-SemDocker): roda como no escritório."
 } else {
-    if ($SemDocker) { Aviso "Sem Docker (-SemDocker)." }
-    else { Aviso "Docker indisponível nesta máquina (não instalado, parado ou bloqueado). Tudo bem: roda sem telemetria e em memória." }
-    Remove-Item Env:\AiKit__Observability__Enabled -ErrorAction SilentlyContinue
-    Remove-Item Env:\AiKit__Agents__Postgres__ConnectionString -ErrorAction SilentlyContinue
+    Aviso "Docker indisponível nesta máquina (não instalado, parado ou bloqueado). Tudo bem: roda como no escritório."
+}
+foreach ($k in $catalogo.Keys) {
+    $r = $catalogo[$k]
+    if ($ativos -contains $k) {
+        Ok ("{0,-6} ligado: {1}" -f $k, $r.Nome)
+        if (-not $SoVerificar) {
+            & $r.Subir
+            foreach ($v in $r.Variaveis.Keys) { Set-Item "Env:\$v" $r.Variaveis[$v] }
+        }
+    } else {
+        Write-Host ("  [-]  {0,-6} desligado: {1}" -f $k, $r.Fallback) -ForegroundColor DarkGray
+    }
 }
 
 $env:AiKit__Chat__Model = $Modelo
@@ -136,13 +199,7 @@ $env:AiKit__Embeddings__Model = $Embeddings
 Titulo "Pronto"
 Write-Host "  Modelo:       $Modelo  (embeddings: $Embeddings)"
 Write-Host "  Exemplo:      http://localhost:5280  (agente: /agente.html, Studio: /aikit/studio)"
-if ($comDocker) {
-    Write-Host "  Grafana:      http://localhost:3000"
-    Write-Host "  Jaeger:       http://localhost:16686"
-    Write-Host "  Agentes:      propostas e atividade no PostgreSQL (localhost:5433)"
-} else {
-    Write-Host "  Agentes:      propostas e atividade em memória (somem ao fechar)"
-}
+foreach ($k in $ativos) { foreach ($l in $catalogo[$k].Links) { Write-Host "  $l" } }
 if ($SoVerificar) { Write-Host ""; Ok "Só verificação (-SoVerificar): nada foi iniciado."; exit 0 }
 
 Write-Host ""

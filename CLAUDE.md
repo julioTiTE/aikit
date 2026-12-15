@@ -23,6 +23,8 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `samples/AiKit.Sample.Api/Dockerfile`: imagem multi-stage (construir da raiz), usuário sem privilégios, `/health`.
 - `samples/AiKit.Sample.Api`: exemplo e playground (tela 3D em `wwwroot`; o Studio fica em `/aikit/studio`). Ferramentas de exemplo em `SampleTools.cs`.
 - `tests/AiKit.Core.Tests`: xUnit.
+- `docs/AMBIENTES.md` (casa com Docker × escritório sem Docker) e `docs/ROTEIRO.md` (rodadas R1…R10, status de cada uma).
+- `docker-compose.yml`: cada tecnologia opcional num profile; `scripts/aikit.ps1` tem o catálogo de recursos (`-Com`, `-Recursos`).
 
 ## Regras
 - Toda mudança que afete a qualidade da IA passa pelo eval; não aceite piora de F1/acerto sem justificar.
@@ -33,6 +35,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - Segredos (chaves do MCP/gateway, connection strings) só em variáveis de ambiente ou user-secrets.
 - Comentários e mensagens ao usuário em português do Brasil.
 - Ao mudar pacotes publicados, suba `<Version>` em `Directory.Build.props`.
+- Tecnologia nova entra desligada por padrão: ativação por appsettings/variável (e recurso no `aikit.ps1` + profile no compose se precisar de Docker) e fallback que roda sem Docker (modo escritório). Atualize a tabela de `docs/AMBIENTES.md` e o status em `docs/ROTEIRO.md`.
 
 ## Comandos
 ```bash
