@@ -51,7 +51,18 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 
 ## 3. Rodando (≈15 min)
 
-Pré-requisitos: .NET 10 SDK e Docker.
+**Jeito rápido no Windows (escritório ou casa):** um comando que se adapta à máquina.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1
+```
+- Confere o Ollama e usa o modelo que a máquina **tem** (`qwen2.5:7b`, senão `qwen2.5:3b`); se faltar, oferece baixar. Isso evita o "503 Servidor de IA indisponível" de modelo não instalado.
+- **Com Docker** (ex.: notebook): sobe Grafana, Jaeger, Prometheus e o PostgreSQL local, e liga a telemetria e o estado compartilhado dos agentes.
+- **Sem Docker** (ex.: máquina com Hyper-V bloqueado pela TI): roda do mesmo jeito, sem telemetria e com o estado em memória.
+- Nada muda no appsettings: tudo vai por variável de ambiente, só naquela janela.
+- Opções: `-SemDocker`, `-Modelo qwen2.5:3b`, `-SoVerificar` (só confere a máquina), `-Parar` (derruba os containers).
+- O `-ExecutionPolicy Bypass` vale só para esse comando (não muda a política da máquina nem pede administrador).
+
+**Jeito manual** (pré-requisitos: .NET 10 SDK e Docker):
 
 ```bash
 docker compose up -d

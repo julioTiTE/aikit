@@ -46,8 +46,18 @@ public class AgentGuardsTests
                      AgentGuards.TypedDecisionReply("recusar", 0),
                      AgentGuards.TypedDecisionReply("aprovar", 1),
                      AgentGuards.TypedDecisionReply("recusar", 3),
+                     AgentGuards.BlockedReply("agendar_retorno", ["data 10/12/2026 já passou"]),
                  })
             Assert.False(AgentGuards.ClaimsAction(texto), texto);
+    }
+
+    [Fact]
+    public void Trava_diz_o_problema_e_pede_o_dado_sem_pedir_confirmacao()
+    {
+        var t = AgentGuards.BlockedReply("agendar_retorno", ["data 10/12/2026 já passou", "faltou informar unidade"]);
+        Assert.Equal("Ainda não posso propor agendar retorno: data 10/12/2026 já passou; faltou informar unidade. " +
+                     "Me diga o dado certo e eu preparo a proposta.", t);
+        Assert.DoesNotContain("confirme", t);
     }
 
     // ─────────── runner ───────────

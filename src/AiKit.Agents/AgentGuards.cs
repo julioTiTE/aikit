@@ -56,6 +56,14 @@ public static partial class AgentGuards
         return "Nenhuma ação foi preparada desta vez, então não há nada para aprovar." + how;
     }
 
+    /// <summary>
+    /// Resposta quando a conferência barra a ação (faltou dado, valor inventado, data no passado, validação do sistema):
+    /// diz o problema e pede o dado certo. (Antes: "preciso que você confirme", sem nada para confirmar.)
+    /// </summary>
+    public static string BlockedReply(string action, IEnumerable<string> problems) =>
+        $"Ainda não posso propor {action.Replace('_', ' ')}: {string.Join("; ", problems)}. " +
+        "Me diga o dado certo e eu preparo a proposta.";
+
     /// <summary>Resposta para "aprovar"/"recusar" digitado: aponta os botões (decisão só vale por eles).</summary>
     public static string TypedDecisionReply(string decision, int pending) => pending switch
     {

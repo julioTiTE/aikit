@@ -131,7 +131,7 @@ public sealed class AgentRunner(
         var text = response.Text?.Trim() ?? "";
         // Ação barrada pela conferência (faltou informação, valor inventado, data no passado): o agente pergunta
         if (proposed.Count == 0 && run.Blocked is { } blocked)
-            text = $"Antes de propor {blocked.Action.Replace('_', ' ')}, preciso que você confirme: {string.Join("; ", blocked.Problems)}.";
+            text = AgentGuards.BlockedReply(blocked.Action, blocked.Problems);
         // Com proposta, o texto não pode dar a entender que já foi feito (modelos pequenos às vezes "comemoram")
         if (proposed.Count > 0 && (text.Length == 0 || !text.Contains("aprov", StringComparison.OrdinalIgnoreCase)))
             text = "Preparei a ação abaixo. Ela só acontece se você aprovar.";

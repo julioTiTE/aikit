@@ -1,0 +1,29 @@
+# O script de inicialização (scripts/aikit.ps1) precisa rodar no Windows PowerShell 5.1, o das máquinas corporativas.
+name: Scripts
+
+on:
+  pull_request:
+    paths: ["scripts/**", ".github/workflows/scripts.yml"]
+  push:
+    branches: [main]
+    paths: ["scripts/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Analisar a sintaxe (PowerShell 5.1)
+        shell: powershell
+        run: |
+          $erros = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\aikit.ps1", [ref]$null, [ref]$erros) | Out-Null
+          if ($erros.Count) { $erros; exit 1 }
+          "sem erros de sintaxe"
+      - name: Rodar só a verificação (sem Ollama aqui)
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -SoVerificar

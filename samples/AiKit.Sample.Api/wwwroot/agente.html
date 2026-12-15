@@ -56,7 +56,7 @@
 
   <div class="chips" aria-label="Pedidos de exemplo">
     <button type="button">Quais unidades tem na zona norte?</button>
-    <button type="button">Agende o retorno da ficha F-001 na UBS Exemplo Norte I em 2026-12-10</button>
+    <button type="button" data-amanha="Agende o retorno da ficha F-001 na UBS Exemplo Norte I em {amanha}">Agende o retorno da ficha F-001 na UBS Exemplo Norte I amanhã</button>
     <button type="button">Quais retornos estão agendados?</button>
     <button type="button">Idade gestacional com DUM 2026-08-10</button>
   </div>
@@ -146,6 +146,10 @@
 
   document.getElementById("form").addEventListener("submit", (e) => { e.preventDefault(); const t = document.getElementById("msg"); send(t.value); t.value = ""; });
   document.getElementById("msg").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); document.getElementById("form").requestSubmit(); } });
+  // Exemplo com data: sempre "amanhã" (AAAA-MM-DD, hora local). Data fixa no HTML vence e cai na trava de data passada.
+  const amanha = (() => { const d = new Date(); d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+  document.querySelectorAll(".chips button[data-amanha]").forEach((b) => { b.textContent = b.dataset.amanha.replace("{amanha}", amanha); });
   document.querySelectorAll(".chips button").forEach((b) => b.addEventListener("click", () => send(b.textContent)));
 
   config().then((c) => {
