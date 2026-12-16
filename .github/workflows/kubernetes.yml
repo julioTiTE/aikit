@@ -19,7 +19,7 @@ jobs:
   chart:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: azure/setup-helm@v4
       - name: helm lint e template (com e sem Redis/PostgreSQL)
         run: |
@@ -37,7 +37,7 @@ jobs:
     needs: chart
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: azure/setup-helm@v4
       - name: Criar o cluster kind
         uses: helm/kind-action@v1
