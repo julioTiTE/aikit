@@ -8,6 +8,7 @@ using AiKit.Observability;
 using AiKit.Agents.Postgres;
 using AiKit.Redis;
 using AiKit.RabbitMQ;
+using AiKit.Sqs;
 using AiKit.Rag;
 using AiKit.Sample.Api;
 using AiKit.Studio;
@@ -19,8 +20,11 @@ builder.Services.AddAiKit(builder.Configuration);
 builder.Services.AddAiKitRag(builder.Configuration);
 // Fila de indexação: a API responde 202 na hora e o worker indexa. Padrão: fila em memória e a própria API como
 // worker (escritório). Com AiKit__Ingest__RabbitMQ__ConnectionString: RabbitMQ, e o worker pode ser o tools/AiKit.Worker.
+// Com AiKit__Ingest__Sqs__QueueUrl (ou QueueName): Amazon SQS/LocalStack, filas criadas pelo Terraform (infra/terraform).
 builder.Services.AddAiKitIngest(builder.Configuration);
-if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Ingest:RabbitMQ:ConnectionString"]))
+if (TemSqs(builder.Configuration))
+    builder.Services.AddAiKitIngestSqs(builder.Configuration);
+else if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Ingest:RabbitMQ:ConnectionString"]))
     builder.Services.AddAiKitIngestRabbitMq(builder.Configuration);
 
 // Ferramentas do kit (dados fictícios) registradas UMA vez: servem ao agente da tela e ao servidor MCP
@@ -181,4 +185,11 @@ public sealed record ChatRequest(List<ChatTurn> Messages, List<string>? Sensitiv
 }
 
 public sealed record IngestRequest(string Source, string Text);
+
+public partial class Program
+{
+    /// <summary>SQS configurado? (URL ou nome da fila). Se RabbitMQ também estiver, o SQS vence.</summary>
+    static bool TemSqs(IConfiguration c) =>
+        !string.IsNullOrWhiteSpace(c["AiKit:Ingest:Sqs:QueueUrl"]) || !string.IsNullOrWhiteSpace(c["AiKit:Ingest:Sqs:QueueName"]);
+}
 public sealed record AskRequest(string Question);

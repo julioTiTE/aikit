@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.Sqs</PackageId>
+    <Description>Fila de indexação do AiKit no Amazon SQS (ou LocalStack/ElasticMQ): a API publica e um worker separado indexa. Long polling, repetição pela visibilidade da mensagem e fila de erros pela redrive policy (criadas pelo Terraform em infra/terraform). Credenciais pela cadeia padrão da AWS, nunca no appsettings.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.Rag\AiKit.Rag.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.SQS" Version="4.*" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.*" />
+  </ItemGroup>
+
+</Project>

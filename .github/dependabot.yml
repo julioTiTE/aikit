@@ -44,3 +44,15 @@ updates:
     labels: ["dependências"]
     commit-message:
       prefix: "obs"
+
+  # Provedor da AWS do Terraform (infra/terraform): o PR atualiza o .terraform.lock.hcl e passa pelo terraform.yml
+  - package-ecosystem: "terraform"
+    directory: "/infra/terraform"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    labels: ["dependências"]
+    commit-message:
+      prefix: "infra"

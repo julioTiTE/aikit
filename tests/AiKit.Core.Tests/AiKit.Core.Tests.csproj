@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\tools\AiKit.Eval\AiKit.Eval.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Redis\AiKit.Redis.csproj" />
     <ProjectReference Include="..\..\src\AiKit.RabbitMQ\AiKit.RabbitMQ.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Sqs\AiKit.Sqs.csproj" />
   </ItemGroup>
 
   <ItemGroup>
