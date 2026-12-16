@@ -14,6 +14,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `src/AiKit.Agents`: agentes com aprovação humana: consultas (mesmas ferramentas), ações que viram propostas
   (`AgentAction`, `IApprovalStore`), atividade só com metadados (`IAgentActivity`), roteador semântico (`SemanticRouter`), `AgentRunner` e `MapAiKitAgents`.
 - `src/AiKit.Agents.Framework`: fluxos duráveis com aprovação (`AgentFlow`, `AgentFlowHost`, `MapAiKitAgentFlows`) sobre o Microsoft Agent Framework (Workflows): RequestPort por aprovação, checkpoint em disco, retomada após reiniciar. A memória de longo prazo (`IAgentMemory`, "lembre que…" reconhecido pelo código) fica no `AiKit.Agents`.
+- `src/AiKit.Graph`: GraphRAG (`IKnowledgeGraph`, `GraphQueries`): grafo do sistema extraído do DDL SQL, do C# via Roslyn (`CSharpExtractor`), do Razor e de JSON manual; ferramentas de leitura `analisar_impacto` e `relacoes_do_item`; rotas `/aikit/grafo`. Store em memória ou arquivo. `src/AiKit.Graph.Neo4j`: o mesmo grafo no Neo4j (testes com `AIKIT_TEST_NEO4J`). Sistema fictício de laboratório em `samples/AiKit.Sample.Api/grafo` (só lido, nunca compilado).
 - `src/AiKit.Agents.Postgres`: propostas (uso único entre réplicas, `DELETE … RETURNING`) e atividade em PostgreSQL. Testes com `AIKIT_TEST_PG` (o CI sobe um Postgres).
 - `src/AiKit.Redis`: várias réplicas com Redis (`AddAiKitRedis`): chaves do Data Protection, cache de respostas (`IAnswerCacheStore`, espelho local + pub/sub) e `IDistributedCache`. Testes com `AIKIT_TEST_REDIS`.
 - `src/AiKit.RabbitMQ`: fila de indexação no RabbitMQ (`AddAiKitIngestRabbitMq`); a fila em memória e o worker (`AddAiKitIngest`, `IIngestQueue`, `IngestProcessor`) ficam no `AiKit.Rag`. Testes com `AIKIT_TEST_RABBITMQ`.
@@ -24,7 +25,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `infra/terraform`: SQS + DLQ, alarme → SNS, IAM de menor privilégio; testado no `terraform.yml` (fmt, validate, tflint, checkov, apply no LocalStack 4.14.0).
 - `deploy/observability`: pilha local (coletor com filtro LGPD, Jaeger, Prometheus, Grafana com painel); testada no `observabilidade.yml`.
 - `src/AiKit.Studio`: painel de administração embutido (`/aikit/studio`): status, assistente e feedback, ferramentas, agentes (trilhas, propostas, taxa de aprovação via `IAgentActivity`), revisor, evals. Tela em `Assets/` (HTML/CSS/JS puro, recurso embutido).
-- `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`) e do revisor (`--revisor`); exemplos públicos em `exemplos/`.
+- `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`), do revisor (`--revisor`), de ferramentas, agentes e do grafo (`--grafo`, sem IA, no CI); exemplos públicos em `exemplos/`.
 - `tools/AiKit.Worker`: worker de indexação separado (RabbitMQ + pgvector); sem fila externa, a API é o worker.
 - `tools/AiKit.Gateway`: proxy com chave por sistema na frente do Ollama.
 - `samples/AiKit.Sample.Api/Dockerfile`: imagem multi-stage (construir da raiz), usuário sem privilégios, `/health`.

@@ -44,11 +44,20 @@ jobs:
       elasticmq:
         image: softwaremill/elasticmq-native:1.7.1
         ports: ["9324:9324"]
+      # Neo4j Community para os testes do AiKit.Graph.Neo4j (o mesmo impacto que o grafo em memória)
+      neo4j:
+        image: neo4j:5.26-community
+        env:
+          NEO4J_AUTH: neo4j/aikit-ci-senha   # banco descartável do CI, sem dado nenhum
+        ports: ["7687:7687"]
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p aikit-ci-senha 'RETURN 1' || exit 1" --health-interval 5s --health-timeout 10s --health-retries 30
     env:
       AIKIT_TEST_PG: "Host=localhost;Port=5432;Database=aikit;Username=aikit;Password=aikit-ci"
       AIKIT_TEST_REDIS: "localhost:6379"
       AIKIT_TEST_RABBITMQ: "amqp://aikit:aikit-ci@localhost:5672/"
       AIKIT_TEST_SQS: "http://localhost:9324"
+      AIKIT_TEST_NEO4J: "bolt://neo4j:aikit-ci-senha@localhost:7687"
     steps:
       - uses: actions/checkout@v4
 
@@ -70,6 +79,9 @@ jobs:
       - name: Testes
         run: dotnet test AiKit.slnx -c Release --no-build --logger "trx;LogFileName=testes.trx" --results-directory testes
 
+      # GraphRAG sem IA (determinístico): o grafo do sistema fictício acha o item certo e o impacto, sem falso alarme
+      - name: Eval do grafo (GraphRAG)
+        run: dotnet run --project tools/AiKit.Eval -c Release --no-build -- --root samples/AiKit.Sample.Api --grafo tools/AiKit.Eval/exemplos/grafo/casos.json --saida resultados-grafo --min 85
       - name: Guardar resultado dos testes
         if: always()
         uses: actions/upload-artifact@v4

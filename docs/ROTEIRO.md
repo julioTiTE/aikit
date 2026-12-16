@@ -6,7 +6,7 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.16.0)
+## O que já existe (até a 0.17.0)
 
 | Pacote | O que faz |
 |---|---|
@@ -20,6 +20,7 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 | `AiKit.RabbitMQ` + `tools/AiKit.Worker` | Fila de indexação no RabbitMQ com worker separado (0.14) |
 | `AiKit.Sqs` + `infra/terraform` | Fila no Amazon SQS/LocalStack, infraestrutura em Terraform (0.15) |
 | Memória do agente + `AiKit.Agents.Framework` | Memória de longo prazo e fluxos duráveis com checkpoint (Microsoft Agent Framework) (0.16) |
+| `AiKit.Graph` + `AiKit.Graph.Neo4j` | GraphRAG: grafo do sistema (SQL, C# via Roslyn, Razor, JSON) e "o que quebra se eu mudar X?" (0.17) |
 | `AiKit.Mcp` | Servidor MCP com as mesmas ferramentas (Claude, Cursor, Copilot) |
 | `AiKit.Observability` | OpenTelemetry → Jaeger, Prometheus, Grafana |
 | `AiKit.Studio` | Central de IA (3D, com modo leve 2D) |
@@ -75,10 +76,21 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 - Exemplo: painel "Memória" em `agente.html` e `fluxos.html` (fluxo "retorno com aviso", duas aprovações).
 - Ficou de fora: A2A (sem dois sistemas reais para conversar ainda).
 
-### ⏳ R5 · GraphRAG (0.17)
-- Grafo de relações (tabela → coluna → tela → regra → erro) para responder "se eu mudar a coluna X, o que quebra?".
-- O kit traz o modelo genérico (`IKnowledgeGraph`, extratores de schema SQL e de C# via Roslyn). O grafo de cada
-  sistema fica no sistema. Grafo em memória/JSON (fallback) ou Neo4j (`-Com grafo`). Ferramenta `analisar_impacto` via MCP.
+### ✅ R5 · GraphRAG (0.17)
+- **GraphRAG**: o sistema vira um grafo (tabela → coluna → propriedade → tela/regra → mensagem de erro) e a pergunta
+  "se eu mudar a coluna X, o que quebra?" vira um percurso no sentido contrário das dependências. Determinístico: o código
+  percorre; a IA só escolhe a ferramenta e o texto do item. Ambíguo vira pergunta; inexistente vira "não achei".
+- **`AiKit.Graph`**: `IKnowledgeGraph`, `GraphQueries` (impacto, relações, achar pelo nome), extratores de DDL SQL
+  (PostgreSQL e SQL Server), C# via **Roslyn** (sintaxe + modelo semântico: SQL em strings, EF Core, DataAnnotations,
+  FluentValidation, controllers, rotas mínimas, throw), Razor e JSON manual. Stores em memória e arquivo JSON.
+  Ferramentas de leitura `analisar_impacto` e `relacoes_do_item` (assistente, agente, MCP); rotas `/aikit/grafo`.
+- **`AiKit.Graph.Neo4j`**: o mesmo grafo no Neo4j (Cypher com parâmetros), recurso `-Com grafo`; o CI prova que o impacto
+  é igual ao da memória.
+- **Eval**: `--grafo` (sem IA, no CI com mínimo de 85%): item certo, cobertura e falsos alarmes; `--salvar-grafo` gera o
+  JSON para o store "Arquivo". Escolha da ferramenta com modelo em `exemplos/ferramentas/grafo.json`.
+- Exemplo: sistema fictício em `samples/AiKit.Sample.Api/grafo` e a tela `grafo.html`.
+- Ficou de fora: resumos de comunidades do GraphRAG da Microsoft (feitos por LLM, caros e sem garantia); TypeScript/Angular
+  (por enquanto pelo JSON manual).
 
 ### ⏳ R6 · Observabilidade de IA: LangFuse + alertas de qualidade (0.18)
 - LangFuse mostra qualidade de LLM (notas, custo, versões de prompt, datasets); entra como destino OTLP no coletor,

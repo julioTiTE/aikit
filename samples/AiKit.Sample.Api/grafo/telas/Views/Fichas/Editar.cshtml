@@ -1,0 +1,17 @@
+@* Sistema FICTÍCIO de laboratório do grafo. Só lido pelo AiKit (não compila no exemplo). *@
+@model Exemplo.Fichas.Ficha
+
+<h1>Ficha @Model.Numero</h1>
+<form asp-action="Salvar" method="post">
+    <label asp-for="Numero"></label>
+    <input asp-for="Numero" />
+
+    <label asp-for="DataNascimento"></label>
+    <input asp-for="DataNascimento" type="date" />
+    <span asp-validation-for="DataNascimento"></span>
+
+    <label asp-for="UnidadeId"></label>
+    <select asp-for="UnidadeId"></select>
+
+    <button type="submit">Salvar</button>
+</form>

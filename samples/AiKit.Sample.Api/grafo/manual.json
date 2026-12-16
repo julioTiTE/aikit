@@ -1,0 +1,13 @@
+{
+  // O que o código e o banco NÃO mostram (sistema FICTÍCIO): um painel de BI e um relatório feitos fora do sistema.
+  // "id" de item que já existe (coluna, view) só ganha a relação nova.
+  "nos": [
+    { "id": "tela:Painel de retornos (BI)", "tipo": "tela", "nome": "Painel de retornos (BI)", "detalhe": "fora do sistema" },
+    { "id": "tela:Relatório mensal de nascimentos", "tipo": "tela", "nome": "Relatório mensal de nascimentos", "detalhe": "planilha da coordenação" }
+  ],
+  "relacoes": [
+    { "de": "tela:Painel de retornos (BI)", "para": "visao:vw_retornos_pendentes", "tipo": "le" },
+    { "de": "tela:Relatório mensal de nascimentos", "para": "coluna:ficha.data_nascimento", "tipo": "le" },
+    { "de": "tela:Relatório mensal de nascimentos", "para": "coluna:ficha.unidade_id", "tipo": "le" }
+  ]
+}

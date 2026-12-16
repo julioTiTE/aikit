@@ -23,6 +23,7 @@ on:
       - "src/AiKit.AspNetCore/AssistantTools.cs"
       - "src/AiKit.AspNetCore/AssistantEngine.cs"
       - "src/AiKit.Agents/**"
+      - "src/AiKit.Graph/**"
 
 permissions:
   contents: read
@@ -89,6 +90,14 @@ jobs:
             --agentes tools/AiKit.Eval/exemplos/agentes/casos.json \
             --saida resultados
 
+      # GraphRAG: o modelo chama analisar_impacto / relacoes_do_item na hora certa (só relatório por enquanto)
+      - name: Eval das ferramentas do grafo
+        if: always()
+        run: |
+          dotnet run --project tools/AiKit.Eval -c Release -- \
+            --root tools/AiKit.Eval/exemplos/ferramentas \
+            --ferramentas tools/AiKit.Eval/exemplos/ferramentas/grafo.json \
+            --saida resultados/grafo
       - name: Relatório na página da execução
         if: always()
         run: |
@@ -96,6 +105,8 @@ jobs:
             f=$(ls resultados/$kind-*.md 2>/dev/null | tail -1)
             if [ -n "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi
           done
+          f=$(ls resultados/grafo/ferramentas-*.md 2>/dev/null | tail -1)
+          if [ -n "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
           ls resultados/*.md >/dev/null 2>&1 || tail -50 ollama.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guardar relatório

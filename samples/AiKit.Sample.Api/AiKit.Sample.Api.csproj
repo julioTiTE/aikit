@@ -18,6 +18,8 @@
     <ProjectReference Include="..\..\src\AiKit.Redis\AiKit.Redis.csproj" />
     <ProjectReference Include="..\..\src\AiKit.RabbitMQ\AiKit.RabbitMQ.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Sqs\AiKit.Sqs.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Graph\AiKit.Graph.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Graph.Neo4j\AiKit.Graph.Neo4j.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,6 +27,11 @@
     <None Update="docs\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- Folhas de extração do revisor (AiKit:Review:Sheets) -->
     <None Update="ia\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Sistema fictício do grafo (R5): só LIDO pelo AiKit (Roslyn/Razor/SQL), nunca compilado aqui -->
+    <Compile Remove="grafo\**" />
+    <Content Remove="grafo\**" />
+    <None Remove="grafo\**" />
+    <None Include="grafo\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

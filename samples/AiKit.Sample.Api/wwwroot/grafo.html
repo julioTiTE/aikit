@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AiKit · Grafo do sistema: o que quebra se eu mudar? (exemplo)</title>
+<!-- Exemplo do AiKit.Graph (GraphRAG): o grafo é extraído do DDL, do C# (Roslyn), das telas Razor e de um JSON manual
+     de um sistema FICTÍCIO (samples/AiKit.Sample.Api/grafo). O código percorre o grafo; a IA não inventa nada aqui. -->
+<style>
+  :root { --bg: #04080c; --surface: #0a1118; --line: #1b2a36; --text: #e2ecf2; --muted: #8a9db0; --neon: #3ae6ff; --ok: #5ff0a2; --warn: #ffc46b; --bad: #ff7a85; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(120% 80% at 75% 10%, #0b1c26 0%, var(--bg) 60%); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid var(--line); }
+  header a { color: var(--muted); text-decoration: none; } header a:hover { color: var(--text); } header b { color: var(--neon); font-weight: 600; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 24px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; font-weight: 600; } h2 { font-size: 17px; margin: 24px 0 8px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  form { display: grid; grid-template-columns: 1fr 120px auto auto; gap: 10px; align-items: end; margin-top: 14px; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  input, select { font: inherit; color: var(--text); background: #06101a; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--neon); outline-offset: 1px; }
+  button { font: inherit; padding: 8px 16px; border-radius: 9px; border: 1px solid var(--line); background: #0f1a24; color: var(--text); cursor: pointer; }
+  button.primary { background: var(--neon); color: #03141a; border-color: var(--neon); font-weight: 600; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--surface); margin-top: 10px; }
+  .group h3 { font-size: 14px; margin: 14px 0 6px; color: var(--neon); font-weight: 600; }
+  .group ul { margin: 0; padding-left: 18px; }
+  .group li { margin: 2px 0; }
+  .via { color: var(--muted); font-size: 13px; }
+  .err { color: var(--bad); }
+  svg { width: 100%; height: auto; display: block; margin-top: 12px; background: #050b10; border: 1px solid var(--line); border-radius: 12px; }
+  svg text { font: 11px "Segoe UI", system-ui, sans-serif; fill: var(--text); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  @media (max-width: 700px) { form { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <a href="/"><b>AiKit</b></a>
+  <span class="muted">Grafo do sistema · GraphRAG · sistema fictício</span>
+  <a href="/agente.html" style="margin-left:auto">Agente</a>
+  <a href="/fluxos.html">Fluxos</a>
+  <a href="/aikit/studio/">Studio</a>
+</header>
+
+<main>
+  <h1>Se eu mudar isto, o que quebra?</h1>
+  <p class="muted">O grafo foi extraído do banco (DDL), do C# (Roslyn), das telas Razor e de um JSON manual. O <b>código</b> percorre
+    as relações ao contrário (quem depende de quem). No agente e no MCP, a mesma consulta é a ferramenta <code>analisar_impacto</code>.</p>
+  <p class="muted" id="status">Carregando o grafo…</p>
+
+  <form id="f">
+    <label>Item (tabela, coluna, tela, regra, método)
+      <input id="alvo" name="alvo" autocomplete="off" placeholder="ex.: ficha.data_nascimento" required>
+    </label>
+    <label>Níveis
+      <select id="prof"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option></select>
+    </label>
+    <button class="primary" type="submit">Analisar impacto</button>
+    <button type="button" id="rel">Ver relações</button>
+  </form>
+  <div class="chips" id="exemplos"></div>
+
+  <div id="out"></div>
+</main>
+
+<script>
+  const base = "/aikit/grafo";
+  const cores = { tabela: "#3ae6ff", coluna: "#7fb8ff", visao: "#9b8cff", procedimento: "#c58cff", gatilho: "#c58cff", classe: "#8a9db0",
+                  propriedade: "#5ff0a2", metodo: "#ffd36b", tela: "#ff9a5f", regra: "#ff7a85", erro: "#ff5fa8" };
+  const rotulos = { tela: "Telas", regra: "Regras", erro: "Mensagens de erro", metodo: "Métodos", propriedade: "Propriedades", classe: "Classes",
+                    visao: "Visões (views)", procedimento: "Procedimentos", gatilho: "Gatilhos", coluna: "Colunas", tabela: "Tabelas" };
+  const verbos = { le: "lê", grava: "grava", usa: "usa", chama: "chama", mapeia: "mapeia", valida: "valida", exibe: "exibe",
+                   gerado_por: "gerada por", referencia: "referencia", pertence_a: "faz parte de" };
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const nome = (id) => id.slice(id.indexOf(":") + 1);
+  const out = document.getElementById("out");
+
+  async function get(path) {
+    const r = await fetch(base + path, { credentials: "same-origin" });
+    const body = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, body };
+  }
+
+  async function status() {
+    const s = document.getElementById("status");
+    const r = await get("/status");
+    if (!r.ok) { s.textContent = r.body.erro || "O grafo não está ligado (AiKit:Graph:Enabled)."; s.className = "err"; return; }
+    if (!r.body.pronto) { s.textContent = r.body.erro ? "Grafo indisponível." : "Montando o grafo…"; setTimeout(status, 1500); return; }
+    const tipos = Object.entries(r.body.tipos).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(" · ");
+    s.textContent = `${r.body.itens} itens e ${r.body.relacoes} relações de ${r.body.arquivos} arquivo(s): ${tipos}`;
+  }
+
+  function candidatos(body) {
+    out.replaceChildren(el("p", "err", body.erro || "Não achei."));
+    if (!body.candidatos?.length) return;
+    const chips = el("div", "chips");
+    for (const c of body.candidatos) {
+      const b = el("button", "chip", `${c.tipo} ${c.nome}`);
+      b.type = "button";
+      b.onclick = () => { document.getElementById("alvo").value = c.id; analisar(); };
+      chips.append(b);
+    }
+    out.append(chips);
+  }
+
+  async function analisar() {
+    const alvo = document.getElementById("alvo").value.trim();
+    if (!alvo) return;
+    out.replaceChildren(el("p", "muted", "Analisando…"));
+    const r = await get(`/impacto?alvo=${encodeURIComponent(alvo)}&profundidade=${document.getElementById("prof").value}`);
+    if (!r.ok) return r.status === 404 ? candidatos(r.body) : out.replaceChildren(el("p", "err", r.body.erro || "Erro ao consultar o grafo."));
+    const { alvo: a, itens, cortado } = r.body;
+    const card = el("div", "card");
+    card.append(el("b", null, `${a.tipo} ${a.nome}`), el("span", "muted", ` · ${itens.length} item(ns) dependem dele${cortado ? " (lista cortada)" : ""}`));
+    if (!itens.length) card.append(el("p", "muted", "Nada no grafo depende deste item. Confira também integrações externas."));
+    const porTipo = Object.keys(rotulos);
+    for (const tipo of porTipo.concat([...new Set(itens.map((i) => i.no.tipo))].filter((t) => !porTipo.includes(t)))) {
+      const grupo = itens.filter((i) => i.no.tipo === tipo);
+      if (!grupo.length) continue;
+      const g = el("div", "group");
+      g.append(el("h3", null, `${rotulos[tipo] || tipo} (${grupo.length})`));
+      const ul = el("ul");
+      for (const i of grupo) {
+        const li = el("li", null, i.no.nome);
+        const caminho = i.caminho.slice(0, -1).map((p) => nome(p.via)).join(" → ");
+        li.append(el("span", "via", i.nivel === 1 ? `  (${verbos[i.caminho[0].tipo] || i.caminho[0].tipo})` : `  (via ${caminho})`));
+        ul.append(li);
+      }
+      g.append(ul);
+      card.append(g);
+    }
+    out.replaceChildren(card, desenho(a, itens), legenda(itens));
+  }
+
+  async function relacoes() {
+    const alvo = document.getElementById("alvo").value.trim();
+    if (!alvo) return;
+    const r = await get(`/relacoes?alvo=${encodeURIComponent(alvo)}`);
+    if (!r.ok) return r.status === 404 ? candidatos(r.body) : out.replaceChildren(el("p", "err", r.body.erro || "Erro ao consultar o grafo."));
+    const card = el("div", "card");
+    card.append(el("b", null, `${r.body.no.tipo} ${r.body.no.nome}`));
+    for (const [titulo, lista, fmt] of [
+      ["Depende de", r.body.dependeDe, (x) => `${verbos[x.tipo] || x.tipo} ${x.no.tipo} ${x.no.nome}`],
+      ["Usado por", r.body.usadoPor, (x) => `${x.no.tipo} ${x.no.nome} (${verbos[x.tipo] || x.tipo})`],
+    ]) {
+      const g = el("div", "group");
+      g.append(el("h3", null, `${titulo} (${lista.length})`));
+      const ul = el("ul");
+      for (const x of lista) ul.append(el("li", null, fmt(x)));
+      if (!lista.length) ul.append(el("li", "muted", "nada no grafo"));
+      g.append(ul);
+      card.append(g);
+    }
+    out.replaceChildren(card);
+  }
+
+  // Desenho radial: o alvo no centro, cada nível num anel; a linha liga cada item ao próximo do caminho até o alvo
+  function desenho(alvo, itens) {
+    const ns = "http://www.w3.org/2000/svg";
+    const W = 900, H = 560, cx = W / 2, cy = H / 2;
+    const niveis = Math.max(1, ...itens.map((i) => i.nivel));
+    const passo = Math.min(cx, cy) / (niveis + 0.6);
+    const pos = new Map([[alvo.id, { x: cx, y: cy }]]);
+    for (let n = 1; n <= niveis; n++) {
+      const anel = itens.filter((i) => i.nivel === n).sort((a, b) => a.no.tipo.localeCompare(b.no.tipo) || a.no.nome.localeCompare(b.no.nome));
+      anel.forEach((i, k) => {
+        const ang = (2 * Math.PI * k) / anel.length + n * 0.45;
+        pos.set(i.no.id, { x: cx + Math.cos(ang) * passo * n, y: cy + Math.sin(ang) * passo * n * 0.92 });
+      });
+    }
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `Desenho do impacto de ${alvo.nome}: ${itens.length} itens em ${niveis} nível(is)`);
+    const add = (tag, attrs, text) => { const n = document.createElementNS(ns, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text) n.textContent = text; svg.append(n); return n; };
+    for (let n = 1; n <= niveis; n++) add("ellipse", { cx, cy, rx: passo * n, ry: passo * n * 0.92, fill: "none", stroke: "#12202b" });
+    for (const i of itens) {
+      const a = pos.get(i.no.id), b = pos.get(i.caminho[0].via);
+      if (a && b) add("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: "#24394a", "stroke-width": 1.2 });
+    }
+    const ponto = (id, tipo, texto, r) => {
+      const p = pos.get(id);
+      const c = add("circle", { cx: p.x, cy: p.y, r, fill: cores[tipo] || "#8a9db0" });
+      const dica = document.createElementNS(ns, "title");   // texto ao passar o mouse
+      dica.textContent = `${tipo} ${texto}`;
+      c.append(dica);
+      const curto = texto.length > 26 ? texto.slice(0, 25) + "…" : texto;
+      add("text", { x: p.x + r + 4, y: p.y + 4 }, curto);
+    };
+    for (const i of itens) ponto(i.no.id, i.no.tipo, i.no.nome, 5);
+    ponto(alvo.id, alvo.tipo, alvo.nome, 9);
+    return svg;
+  }
+
+  function legenda(itens) {
+    const l = el("div", "legend");
+    for (const t of [...new Set(itens.map((i) => i.no.tipo))]) {
+      const s = el("span", null, rotulos[t] || t);
+      const i = el("i"); i.style.background = cores[t] || "#8a9db0";
+      s.prepend(i);
+      l.append(s);
+    }
+    return l;
+  }
+
+  for (const ex of ["ficha.data_nascimento", "tabela unidade", "vw_retornos_pendentes", "FichaRepository.Buscar", "coluna unidade_id"]) {
+    const b = el("button", "chip", ex);
+    b.type = "button";
+    b.onclick = () => { document.getElementById("alvo").value = ex; analisar(); };
+    document.getElementById("exemplos").append(b);
+  }
+  document.getElementById("f").onsubmit = (e) => { e.preventDefault(); analisar(); };
+  document.getElementById("rel").onclick = relacoes;
+  status();
+</script>
+</body>
+</html>

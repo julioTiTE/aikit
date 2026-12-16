@@ -3,6 +3,8 @@ using AiKit.Core;
 using AiKit.Core.Governance;
 using AiKit.Agents;
 using AiKit.Agents.Framework;
+using AiKit.Graph;
+using AiKit.Graph.Neo4j;
 using AiKit.AspNetCore;
 using AiKit.Mcp;
 using AiKit.Observability;
@@ -40,6 +42,12 @@ builder.Services.AddAiKitAgentActions(SampleActions.All);
 // R4: fluxos duráveis (Microsoft Agent Framework): várias etapas, pausas para aprovar, checkpoint em disco e retomada
 // depois de reiniciar. As rotas só existem com AiKit:Agents:Flows:Enabled (o exemplo liga no appsettings.json).
 builder.Services.AddAiKitAgentFlows(builder.Configuration, SampleFlows.Todos);
+// R5: GraphRAG. Grafo do sistema (tabela → coluna → tela → regra → mensagem) extraído do DDL, do C# (Roslyn), do Razor e
+// de um JSON manual (AiKit:Graph:Sources; o exemplo usa o sistema fictício de grafo/). Ferramentas analisar_impacto e
+// relacoes_do_item para o agente e o MCP. Em memória por padrão; com AiKit__Graph__Neo4j__Uri, no Neo4j (-Com grafo).
+builder.Services.AddAiKitGraph(builder.Configuration);
+if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Graph:Neo4j:Uri"]))
+    builder.Services.AddAiKitGraphNeo4j(builder.Configuration);
 // Várias instâncias (Kubernetes): propostas e atividade em PostgreSQL. Só liga com a connection string
 // (variável AiKit__Agents__Postgres__ConnectionString); sem ela, fica tudo em memória como antes.
 if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Agents:Postgres:ConnectionString"]))
@@ -78,6 +86,7 @@ app.MapAiKitStudio();
 app.MapAiKitReview();   // /aikit/revisor: review.js, config e POST /{folha} (exemplo em wwwroot/revisor.html)
 app.MapAiKitAgents();   // /aikit/agente: run, pending, approve/{id}, reject/{id}, memoria (exemplo em wwwroot/agente.html)
 app.MapAiKitAgentFlows();   // /aikit/agente/fluxos (exemplo em wwwroot/fluxos.html)
+app.MapAiKitGraph();        // /aikit/grafo: status, buscar, impacto, relacoes (exemplo em wwwroot/grafo.html)
 
 app.UseDefaultFiles();
 app.UseStaticFiles();

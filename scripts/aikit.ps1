@@ -149,6 +149,22 @@ $catalogo = [ordered]@{
         Depois    = $abrirWorker
         Links     = @("LocalStack:   http://localhost:4566 (aws --endpoint-url http://localhost:4566 sqs list-queues)", "Fila:         POST /api/rag/ingest/fila e /api/rag/ingest/pasta (resposta 202)")
     }
+    grafo = @{
+        Nome      = "Neo4j (grafo do sistema para o GraphRAG: o que quebra se eu mudar X)"
+        Fallback  = "grafo em memória (montado dos fontes a cada início) ou em arquivo JSON"
+        Subir     = {
+            & docker compose -f $infra --profile grafo up -d --wait neo4j
+            if ($LASTEXITCODE -ne 0) { Aviso "O Neo4j não ficou pronto a tempo; veja: docker logs aikit-neo4j" }
+        }
+        Parar     = { & docker compose -f $infra --profile grafo stop neo4j }
+        # Laboratório: usuário/senha do docker-compose.yml, porta só em 127.0.0.1. Em servidor: senha própria e neo4j+s:// (TLS).
+        Variaveis = @{
+            "AiKit__Graph__Neo4j__Uri"      = "bolt://localhost:7687"
+            "AiKit__Graph__Neo4j__User"     = "neo4j"
+            "AiKit__Graph__Neo4j__Password" = "aikit-lab-123"
+        }
+        Links     = @("Neo4j:        http://localhost:7474 (neo4j / aikit-lab-123)", "Grafo:        http://localhost:5280/grafo.html")
+    }
 }
 $padrao = @("obs", "banco")
 

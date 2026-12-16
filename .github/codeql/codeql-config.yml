@@ -7,3 +7,5 @@ paths-ignore:
   - src/AiKit.Studio/Assets/lib-*.js
   - "**/bin/**"
   - "**/obj/**"
+  # sistema FICTÍCIO de laboratório do grafo (R5): só lido pelo AiKit.Graph, nunca compilado nem executado
+  - samples/AiKit.Sample.Api/grafo/**
