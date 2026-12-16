@@ -99,10 +99,10 @@ public sealed class AgentFlowHost
         Sweep();
         // O id é da PAUSA ("<fluxo>-<etapa>"), não do fluxo: um clique duplo não aprova a pausa seguinte sem ser vista
         var cut = pauseId.IndexOf('-');
-        var id = cut > 0 ? pauseId[..cut] : pauseId;
-        var dir = Dir(id);
-        if (!IsId(id) || !File.Exists(System.IO.Path.Combine(dir, "pendente.json")))
+        // O texto do usuário nunca entra num caminho: valida o formato e usa o nome da pasta como está no disco
+        if (FindDir(cut > 0 ? pauseId[..cut] : pauseId) is not { } dir || !File.Exists(System.IO.Path.Combine(dir, "pendente.json")))
             return new("invalido", "Pausa não encontrada, já decidida ou vencida.");
+        var id = System.IO.Path.GetFileName(dir);
         var pending = Read(System.IO.Path.Combine(dir, "pendente.json"));
         if (pending is null || pending.User != user || pending.Id != pauseId) return new("invalido", "Pausa não encontrada, já decidida ou vencida.");
         // Uso único também entre requisições ao mesmo tempo: só um consegue "pegar" o arquivo
@@ -250,6 +250,15 @@ public sealed class AgentFlowHost
     // ─────────── disco: uma pasta por fluxo em andamento ───────────
 
     private string Dir(string id) => System.IO.Path.Combine(Root, id);
+
+    // Acha a pasta de um id vindo de fora (rota HTTP): só aceita o formato que nós geramos e devolve o caminho
+    // listado do disco, não montado com o texto recebido (barra "..\" e afins; CodeQL: caminho controlado pelo usuário)
+    private string? FindDir(string id)
+    {
+        if (!IsId(id) || !Directory.Exists(Root)) return null;
+        return Directory.EnumerateDirectories(Root)
+            .FirstOrDefault(d => string.Equals(System.IO.Path.GetFileName(d), id, StringComparison.Ordinal));
+    }
 
     private FileSystemJsonCheckpointStore Store(string id)
     {
