@@ -11,6 +11,7 @@
     <Project Path="src/AiKit.Sqs/AiKit.Sqs.csproj" />
     <Project Path="src/AiKit.Studio/AiKit.Studio.csproj" />
     <Project Path="src/AiKit.Observability/AiKit.Observability.csproj" />
+    <Project Path="src/AiKit.Agents.Framework/AiKit.Agents.Framework.csproj" />
     <Project Path="src/AiKit.Agents.Postgres/AiKit.Agents.Postgres.csproj" />
   </Folder>
   <Folder Name="/samples/">

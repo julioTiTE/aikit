@@ -40,6 +40,9 @@ public sealed class AgentOptions
     public double RouterThreshold { get; set; } = 0.55;
     /// <summary>Se os dois melhores especialistas ficarem mais perto que isto, é ambíguo: vai ao agente geral.</summary>
     public double RouterMargin { get; set; } = 0.02;
+
+    /// <summary>Memória de longo prazo (desligada por padrão): o que o operador pediu para lembrar entre conversas.</summary>
+    public AgentMemoryOptions Memory { get; set; } = new();
 }
 
 /// <summary>Um especialista: exemplos do que ele atende, a instrução dele e as ferramentas/ações que pode usar.</summary>

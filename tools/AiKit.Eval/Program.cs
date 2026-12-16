@@ -33,6 +33,7 @@
 //   --revisor <arquivo>     avalia o REVISOR de ficha (precisão, recall, F1, falso alarme, tempo) em vez do assistente
 //   --ferramentas <arquivo> avalia o FUNCTION CALLING (ferramenta certa, argumentos, chamadas indevidas, tempo)
 //   --agentes <arquivo>     avalia o AGENTE (propõe certo, pergunta quando falta informação, não inventa argumentos)
+//   --sem-memoria           (agentes) ignora o campo "memoria" dos casos: rode com e sem para medir se a memória ajuda
 
 using System.Diagnostics;
 using System.Globalization;
@@ -106,7 +107,7 @@ if (opts.Ferramentas is not null)
 
 // Modo agentes: roda o AgentRunner com consultas e ações dublê (nada é executado)
 if (opts.Agentes is not null)
-    return await AvaliacaoAgentes.RodarAsync(perguntasPath, saida, opts.So, opts.Min, config["AiKit:Chat:Model"], sp);
+    return await AvaliacaoAgentes.RodarAsync(perguntasPath, saida, opts.So, opts.Min, config["AiKit:Chat:Model"], sp, opts.SemMemoria);
 
 var rag = sp.GetRequiredService<RagService>();
 var store = sp.GetRequiredService<IVectorStore>();
@@ -290,6 +291,8 @@ sealed class Argumentos
     public int? TopK { get; private set; }
     public string? So { get; private set; }
     public bool Juiz { get; private set; }
+    /// <summary>Agentes: ignora o campo "memoria" dos casos (comparar com e sem memória de longo prazo).</summary>
+    public bool SemMemoria { get; private set; }
     public string? ModeloJuiz { get; private set; }
     public string PrefixoEtapa { get; private set; } = "[Etapa da ficha: {0}] ";
     public double? Min { get; private set; }
@@ -326,6 +329,7 @@ sealed class Argumentos
                     case "--temperatura": a.Temperatura = double.Parse(Valor().Replace(',', '.'), CultureInfo.InvariantCulture); break;
                     case "--topk": a.TopK = int.Parse(Valor()); break;
                     case "--so": a.So = Valor(); break;
+                    case "--sem-memoria": a.SemMemoria = true; break;
                     case "--juiz": a.Juiz = true; break;
                     case "--modelo-juiz": a.ModeloJuiz = Valor(); a.Juiz = true; break;
                     case "--prefixo-etapa": a.PrefixoEtapa = Valor(); break;

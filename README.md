@@ -522,6 +522,27 @@ No exemplo:
 - `http://localhost:5280/agente.html`: consultas, roteador e o `agendar_retorno` fictício, com Aprovar e Recusar;
 - `http://localhost:5280/revisor.html`: pré-preenchimento.
 
+### Memória de longo prazo e fluxos duráveis (desde a 0.16)
+
+**Memória** (`AiKit:Agents:Memory:Enabled`): o operador diz "lembre que minha unidade é a UBS X" e o código grava
+(a IA não escreve na memória); depois, "agende na minha unidade" funciona. Recusa dado pessoal, vence em 90 dias, e o
+operador vê e apaga (`GET/DELETE /aikit/agente/memoria`, "esqueça tudo"). Store `Arquivo` (JSON) ou PostgreSQL.
+
+**Fluxos duráveis** (`AiKit.Agents.Framework`, sobre o Microsoft Agent Framework): várias etapas e várias aprovações,
+com checkpoint em disco e retomada depois de reiniciar.
+
+```csharp
+builder.Services.AddAiKitAgentFlows(builder.Configuration,      // AiKit:Agents:Flows:Enabled = true
+    new AgentFlow("retorno_com_aviso", "Agenda e avisa a unidade.")
+        .Requires("ficha", "unidade", "data")
+        .Step("conferir", async (d, ct) => { /* leitura */ })
+        .Approval("agendar", d => $"Agendar a ficha {d["ficha"]} em {d["data"]}")
+        .Step("agendar", async (d, ct) => { /* altera dados */ }));
+app.MapAiKitAgentFlows();   // GET /aikit/agente/fluxos · POST /fluxos/{nome} · POST /fluxos/{pausa}/aprovar|recusar
+```
+
+Conceitos e experimentos: [docs/AMBIENTES.md](docs/AMBIENTES.md#9-memória-de-longo-prazo-e-fluxos-duráveis-r4).
+
 ## 4.7 Observabilidade (`AiKit.Observability` + `deploy/observability`)
 
 **Uma linha no sistema** (e `"AiKit": { "Observability": { "Enabled": true } }`):
@@ -616,7 +637,7 @@ O workflow `kubernetes.yml` sobe o kind no CI e prova o motivo do Redis: **sem**
 
 ## 4.9 Automação de engenharia: publicação e segurança
 
-**Publicar uma versão** (os 12 pacotes de `src/` vão juntos):
+**Publicar uma versão** (os 13 pacotes de `src/` vão juntos):
 ```bash
 # 1. suba <Version> no Directory.Build.props (ex.: 0.8.0) num PR e faça o merge
 git checkout main && git pull

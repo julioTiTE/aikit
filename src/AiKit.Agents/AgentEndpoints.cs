@@ -34,6 +34,14 @@ public static class AgentEndpoints
         services.TryAddSingleton<IApprovalStore, InMemoryApprovalStore>();
         services.TryAddSingleton<SemanticRouter>();
         services.TryAddSingleton<IAgentActivity>(_ => new InMemoryAgentActivity());   // estação Agentes do Studio
+        // Memória de longo prazo: só é usada com AiKit:Agents:Memory:Enabled. "Arquivo" = JSON (modo escritório)
+        services.TryAddSingleton<IAgentMemory>(sp =>
+        {
+            var m = sp.GetRequiredService<IOptions<AgentOptions>>().Value.Memory;
+            if (!string.Equals(m.Store, "Arquivo", StringComparison.OrdinalIgnoreCase)) return new InMemoryAgentMemory();
+            var root = sp.GetService<Microsoft.Extensions.Hosting.IHostEnvironment>()?.ContentRootPath ?? AppContext.BaseDirectory;
+            return new FileAgentMemory(Path.IsPathRooted(m.Path) ? m.Path : Path.Combine(root, m.Path));
+        });
         services.TryAddScoped<AgentRunner>();
         return services;
     }
@@ -52,11 +60,7 @@ public static class AgentEndpoints
         var o = app.ServiceProvider.GetRequiredService<IOptions<AgentOptions>>().Value;
         if (!o.Enabled) return app;
 
-        var group = app.MapGroup(o.RoutePrefix);
-        if (o.Policy is { Length: > 0 } policy) group.RequireAuthorization(policy);
-        else group.AddEndpointFilter(async (ctx, next) => IsLocal(ctx.HttpContext)
-            ? await next(ctx)
-            : Results.Json(new { erro = "Agente sem política de acesso: só abre na própria máquina. Configure AiKit:Agents:Policy." }, statusCode: StatusCodes.Status403Forbidden));
+        var group = ProtectedGroup(app, o);
 
         group.MapGet("/config", (HttpContext ctx, IAntiforgery antiforgery, SemanticRouter router, IServiceProvider sp) =>
         {
@@ -69,6 +73,7 @@ public static class AgentEndpoints
                 routes = o.Routes.Select(r => new { r.Name, r.Description, r.Tools }),
                 actions = sp.GetServices<IAgentActionSet>().SelectMany(s => s.Actions).Select(a => new { a.Name, a.Function.Description }),
                 approvalMinutes = o.ApprovalMinutes,
+                memory = o.Memory.Enabled ? new { days = o.Memory.Days, maxItems = o.Memory.MaxItems } : null,
             }, Json);
         });
 
@@ -110,8 +115,52 @@ public static class AgentEndpoints
                 : Results.Json(new { ok = false, erro = "Proposta não encontrada, já decidida ou vencida." }, Json, statusCode: 409);
         });
 
+        // Memória: o operador vê e apaga o que é DELE (direito ao esquecimento). Desligada: 404.
+        if (o.Memory.Enabled)
+        {
+            group.MapGet("/memoria", (HttpContext ctx, IAgentMemory memory) =>
+                Results.Json(memory.List(User(ctx), DateTimeOffset.UtcNow)
+                    .Select(m => new { m.Id, texto = m.Text, criada = m.CreatedAt, vence = m.ExpiresAt }), Json));
+
+            group.MapDelete("/memoria/{id}", async (string id, HttpContext ctx, IAntiforgery antiforgery, IAgentMemory memory) =>
+            {
+                if (await Antiforgery(ctx, antiforgery, o) is { } bad) return bad;
+                var ok = memory.Forget(User(ctx), id);
+                AiKit.Core.AiKitTelemetry.AgentMemory.Add(1, new System.Diagnostics.TagList { { "op", "apagar" }, { "outcome", ok ? "ok" : "recusado" } });
+                return ok ? Results.Json(new { ok = true }, Json) : Results.Json(new { ok = false, erro = "Lembrança não encontrada." }, Json, statusCode: 404);
+            });
+
+            group.MapDelete("/memoria", async (HttpContext ctx, IAntiforgery antiforgery, IAgentMemory memory) =>
+            {
+                if (await Antiforgery(ctx, antiforgery, o) is { } bad) return bad;
+                var n = memory.ForgetAll(User(ctx));
+                AiKit.Core.AiKitTelemetry.AgentMemory.Add(1, new System.Diagnostics.TagList { { "op", "esquecer_tudo" }, { "outcome", "ok" } });
+                return Results.Json(new { ok = true, apagadas = n }, Json);
+            });
+        }
+
         return app;
     }
+
+    /// <summary>
+    /// Grupo de rotas do agente com a mesma proteção (para pacotes que acrescentam rotas, como o AiKit.Agents.Framework):
+    /// política do sistema ou, sem política, só a própria máquina.
+    /// </summary>
+    public static RouteGroupBuilder ProtectedGroup(IEndpointRouteBuilder app, AgentOptions o)
+    {
+        var group = app.MapGroup(o.RoutePrefix);
+        if (o.Policy is { Length: > 0 } policy) group.RequireAuthorization(policy);
+        else group.AddEndpointFilter(async (ctx, next) => IsLocal(ctx.HttpContext)
+            ? await next(ctx)
+            : Results.Json(new { erro = "Agente sem política de acesso: só abre na própria máquina. Configure AiKit:Agents:Policy." }, statusCode: StatusCodes.Status403Forbidden));
+        return group;
+    }
+
+    /// <summary>Confere o token antiforgery (null = ok; senão, a resposta de erro).</summary>
+    public static Task<IResult?> CheckAntiforgeryAsync(HttpContext ctx, IAntiforgery antiforgery, AgentOptions o) => Antiforgery(ctx, antiforgery, o);
+
+    /// <summary>Quem está operando (o mesmo critério das propostas).</summary>
+    public static string OperatorOf(HttpContext ctx) => User(ctx);
 
     private static async Task<IResult?> Antiforgery(HttpContext ctx, IAntiforgery antiforgery, AgentOptions o)
     {

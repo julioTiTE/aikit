@@ -13,6 +13,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
   `FormReviewer` (IA juíza), `FactChecker` (sobre o AiKit.Extract) e revisão em segundo plano (`MapAiKitReview`, `aikit-review.js`).
 - `src/AiKit.Agents`: agentes com aprovação humana: consultas (mesmas ferramentas), ações que viram propostas
   (`AgentAction`, `IApprovalStore`), atividade só com metadados (`IAgentActivity`), roteador semântico (`SemanticRouter`), `AgentRunner` e `MapAiKitAgents`.
+- `src/AiKit.Agents.Framework`: fluxos duráveis com aprovação (`AgentFlow`, `AgentFlowHost`, `MapAiKitAgentFlows`) sobre o Microsoft Agent Framework (Workflows): RequestPort por aprovação, checkpoint em disco, retomada após reiniciar. A memória de longo prazo (`IAgentMemory`, "lembre que…" reconhecido pelo código) fica no `AiKit.Agents`.
 - `src/AiKit.Agents.Postgres`: propostas (uso único entre réplicas, `DELETE … RETURNING`) e atividade em PostgreSQL. Testes com `AIKIT_TEST_PG` (o CI sobe um Postgres).
 - `src/AiKit.Redis`: várias réplicas com Redis (`AddAiKitRedis`): chaves do Data Protection, cache de respostas (`IAnswerCacheStore`, espelho local + pub/sub) e `IDistributedCache`. Testes com `AIKIT_TEST_REDIS`.
 - `src/AiKit.RabbitMQ`: fila de indexação no RabbitMQ (`AddAiKitIngestRabbitMq`); a fila em memória e o worker (`AddAiKitIngest`, `IIngestQueue`, `IngestProcessor`) ficam no `AiKit.Rag`. Testes com `AIKIT_TEST_RABBITMQ`.

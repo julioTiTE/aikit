@@ -36,6 +36,10 @@ public static class AiKitTelemetry
     public static readonly Histogram<double> AgentDuration = Timer("agent.duration", "Tempo total de uma execução do agente.");
     public static readonly Counter<long> AgentDecisions = Meter.CreateCounter<long>("aikit.agent.decisions", "{decision}",
         "Decisões do operador sobre propostas, por ação e status (aprovada, recusada, falhou).");
+    public static readonly Counter<long> AgentMemory = Meter.CreateCounter<long>("aikit.agent.memory", "{op}",
+        "Pedidos à memória de longo prazo, por operação (lembrar, consultar, esquecer_tudo, apagar, usada) e desfecho (ok, recusado).");
+    public static readonly Counter<long> WorkflowSteps = Meter.CreateCounter<long>("aikit.workflow.steps", "{step}",
+        "Etapas de fluxos duráveis (Microsoft Agent Framework), por fluxo, etapa e desfecho (ok, aguardando, aprovada, recusada, erro, vencido).");
 
     // ─────────── ferramentas ───────────
     public static readonly Counter<long> ToolCalls = Meter.CreateCounter<long>("aikit.tool.calls", "{call}",

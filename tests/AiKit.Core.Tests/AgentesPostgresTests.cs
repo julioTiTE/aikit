@@ -33,6 +33,23 @@ public class AgentesPostgresTests
         return (NpgsqlDataSource.Create(o.ConnectionString), o);
     }
 
+    [PostgresFact]
+    public void Memoria_vale_entre_replicas_respeita_dono_e_prazo_e_esquece()
+    {
+        var (db, o) = Banco();
+        var replicaA = new PostgresAgentMemory(db, o);
+        var replicaB = new PostgresAgentMemory(db, o);
+        replicaA.Save(new AgentMemoryItem("m1", "ana", "minha unidade é a UBS X", T0, T0.AddDays(90)));
+        replicaA.Save(new AgentMemoryItem("m2", "ana", "prefiro respostas curtas", T0.AddMinutes(1), T0.AddDays(1)));
+
+        Assert.Equal(new[] { "m1", "m2" }, replicaB.List("ana", T0).Select(m => m.Id));   // gravou numa, lê na outra
+        Assert.Empty(replicaB.List("bruno", T0));
+        Assert.False(replicaB.Forget("bruno", "m1"));
+        Assert.Equal("m1", Assert.Single(replicaB.List("ana", T0.AddDays(2))).Id);        // m2 venceu
+        Assert.Equal(1, replicaA.ForgetAll("ana"));
+        Assert.Empty(replicaB.List("ana", T0));
+    }
+
     private static PendingAction P(string id, string user = "ana", int minutos = 10) =>
         new(id, "agendar_retorno", "Agendar retorno da ficha F-001",
             new Dictionary<string, JsonElement> { ["ficha"] = JsonSerializer.SerializeToElement("F-001"), ["dias"] = JsonSerializer.SerializeToElement(3) },

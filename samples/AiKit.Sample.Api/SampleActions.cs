@@ -31,7 +31,8 @@ public static class SampleActions
         AIFunctionFactory.Create(ListarRetornos, "listar_retornos", "Lista os retornos já agendados (agenda fictícia)."),
     ];
 
-    private static string AgendarRetorno(
+    /// <summary>Usada também pelo fluxo durável de exemplo (SampleFlows).</summary>
+    internal static string AgendarRetorno(
         [Description("Código da ficha, ex.: F-001")] string ficha,
         [Description("Nome da unidade de saúde")] string unidade,
         [Description("Data do retorno no formato yyyy-MM-dd")] string data)
@@ -46,7 +47,7 @@ public static class SampleActions
             ? new { retornos = Array.Empty<object>(), aviso = "Nenhum retorno agendado ainda." }
             : (object)new { retornos = Agenda.Select(r => new { r.Ficha, r.Unidade, r.Data }).ToArray() };
 
-    private static bool UnidadeExiste(string nome) =>
+    internal static bool UnidadeExiste(string nome) =>
         SampleTools.Unidades.Values.SelectMany(u => u).Any(u => string.Equals(u, nome.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private static string Data(string iso) => DateOnly.TryParse(iso, out var d) ? d.ToString("dd/MM/yyyy") : iso;

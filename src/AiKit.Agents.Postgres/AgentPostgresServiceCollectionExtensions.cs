@@ -8,7 +8,7 @@ namespace AiKit.Agents.Postgres;
 public static class AgentPostgresServiceCollectionExtensions
 {
     /// <summary>
-    /// Troca as propostas e a atividade dos agentes (memória) por PostgreSQL. Necessário com mais de uma instância
+    /// Troca as propostas, a atividade e a memória de longo prazo dos agentes por PostgreSQL. Necessário com mais de uma instância
     /// (Kubernetes, balanceador): a proposta criada numa réplica é aprovada em outra, e o painel soma todas.
     /// Pode vir antes ou depois do AddAiKitAgents.
     /// <code>builder.Services.AddAiKitAgentsPostgres(builder.Configuration);   // AiKit:Agents:Postgres:ConnectionString</code>
@@ -27,8 +27,10 @@ public static class AgentPostgresServiceCollectionExtensions
         var schema = new PostgresAgentSchema(db, o);
         services.RemoveAll<IApprovalStore>();
         services.RemoveAll<IAgentActivity>();
+        services.RemoveAll<IAgentMemory>();
         services.AddSingleton<IApprovalStore>(new PostgresApprovalStore(db, schema));
         services.AddSingleton<IAgentActivity>(new PostgresAgentActivity(db, schema, o));
+        services.AddSingleton<IAgentMemory>(new PostgresAgentMemory(db, schema));   // usada só com AiKit:Agents:Memory:Enabled
         return services;
     }
 }

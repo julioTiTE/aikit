@@ -38,13 +38,20 @@
   .chips button { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; color: var(--muted); background: none; }
   .chips button:hover { color: var(--text); border-color: var(--neon); }
   .info { margin-top: 10px; font-size: 13px; }
+  .trail span.memoria { color: var(--ok); border-color: rgba(95, 240, 162, .4); }
+  details.mem { margin-top: 26px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--surface); }
+  details.mem summary { cursor: pointer; color: var(--muted); }
+  details.mem ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+  details.mem li { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+  details.mem li button { font-size: 12px; padding: 3px 10px; }
 </style>
 </head>
 <body>
 <header>
   <a href="/"><b>AiKit</b></a>
   <span class="muted">Agente com aprovação humana · dados fictícios</span>
-  <a href="/revisor.html" style="margin-left:auto">Revisor</a>
+  <a href="/fluxos.html" style="margin-left:auto">Fluxos</a>
+  <a href="/revisor.html">Revisor</a>
   <a href="/aikit/studio/">Studio</a>
 </header>
 
@@ -59,6 +66,8 @@
     <button type="button" data-amanha="Agende o retorno da ficha F-001 na UBS Exemplo Norte I em {amanha}">Agende o retorno da ficha F-001 na UBS Exemplo Norte I amanhã</button>
     <button type="button">Quais retornos estão agendados?</button>
     <button type="button">Idade gestacional com DUM 2026-08-10</button>
+    <button type="button" class="mem-chip" hidden>Lembre que minha unidade é a UBS Exemplo Norte I</button>
+    <button type="button" class="mem-chip" hidden>O que você sabe sobre mim?</button>
   </div>
 
   <div class="chat" id="chat" aria-live="polite"></div>
@@ -68,6 +77,15 @@
     <textarea id="msg" rows="2" placeholder="Peça uma consulta ou uma ação…"></textarea>
     <button type="submit" class="primary" id="send">Enviar</button>
   </form>
+
+  <!-- Memória de longo prazo: o operador vê e apaga o que pediu para lembrar (direito ao esquecimento) -->
+  <details class="mem" id="mem" hidden>
+    <summary>Memória: o que pedi para lembrar</summary>
+    <p class="muted" style="font-size:13px;margin:8px 0 0">Só guarda o que você pedir com "lembre que …". Recusa dado pessoal
+      (CPF, CNS, telefone…). Nunca dados de paciente.</p>
+    <ul id="memList"></ul>
+    <button type="button" id="memAll" style="margin-top:10px">Esquecer tudo</button>
+  </details>
 </main>
 
 <script>
@@ -121,6 +139,27 @@
     return card;
   }
 
+  async function del(path) {
+    const c = await config();
+    await fetch(base + path, { method: "DELETE", credentials: "same-origin", headers: { [c.header || "RequestVerificationToken"]: c.token } });
+  }
+  async function memory() {
+    const c = await config();
+    if (!c.memory) return;
+    document.getElementById("mem").hidden = false;
+    document.querySelectorAll(".mem-chip").forEach((b) => (b.hidden = false));
+    const items = await fetch(base + "/memoria", { credentials: "same-origin" }).then((r) => r.json()).catch(() => []);
+    const list = document.getElementById("memList");
+    list.replaceChildren(...(items.length ? items.map((m) => {
+      const li = el("li"), x = el("button", null, "Apagar");
+      x.type = "button";
+      x.onclick = async () => { await del("/memoria/" + encodeURIComponent(m.id)); memory(); };
+      li.append(el("span", null, `${m.texto} · até ${new Date(m.vence).toLocaleDateString("pt-BR")}`), x);
+      return li;
+    }) : [el("li", "muted", "Nada anotado.")]));
+  }
+  document.getElementById("memAll").onclick = async () => { await del("/memoria"); memory(); };
+
   async function send(text) {
     text = text.trim();
     if (!text) return;
@@ -138,6 +177,7 @@
       box.append(trail);
       for (const p of data.proposals) box.append(proposalCard(p));
       history.push({ role: "user", content: text }, { role: "assistant", content: data.text });
+      if (data.steps.some((s) => s.kind === "memoria" && s.name !== "usada")) memory();
     } catch (e) {
       box.textContent = "Não consegui falar com o agente: " + e.message;
     } finally { btn.disabled = false; }
@@ -155,7 +195,9 @@
   config().then((c) => {
     document.getElementById("info").textContent =
       `Roteador: ${c.router ? "ligado (" + c.routes.map((r) => r.name).join(", ") + ")" : "desligado (sem embeddings ou sem rotas: agente geral)"}` +
-      ` · Ações com aprovação: ${c.actions.map((a) => a.name).join(", ") || "nenhuma"} · propostas valem ${c.approvalMinutes} min.`;
+      ` · Ações com aprovação: ${c.actions.map((a) => a.name).join(", ") || "nenhuma"} · propostas valem ${c.approvalMinutes} min.` +
+      (c.memory ? ` · Memória ligada (${c.memory.days} dias).` : "");
+    memory();
   }).catch((e) => { document.getElementById("info").textContent = "Agente indisponível: " + e.message; });
 </script>
 </body>
