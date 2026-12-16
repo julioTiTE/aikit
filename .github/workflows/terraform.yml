@@ -45,6 +45,7 @@ jobs:
   localstack:
     needs: estatico
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # A 4.14.0 é a última versão do LocalStack que roda sem conta/token (desde a 2026.03 exige token)
     services:
       localstack:
@@ -78,6 +79,10 @@ jobs:
           echo "$politica" | grep -q '"maxReceiveCount":3' || echo "$politica" | grep -q '"maxReceiveCount":"3"'
           aws sqs send-message --queue-url "$fila" --message-body '{"id":"ci","source":"ci.md","text":"teste"}' >/dev/null
           aws sqs receive-message --queue-url "$fila" --wait-time-seconds 2 --query 'Messages[0].Body' --output text | grep -q ci.md
+          erros=$(terraform output -raw fila_erros_url)
+          permissao=$(aws sqs get-queue-attributes --queue-url "$erros" --attribute-names RedriveAllowPolicy --query Attributes.RedriveAllowPolicy --output text)
+          echo "redrive allow: $permissao"
+          echo "$permissao" | grep -q byQueue
           terraform output variaveis_aikit
       - name: Aplicar de novo não muda nada (idempotência)
         run: |
