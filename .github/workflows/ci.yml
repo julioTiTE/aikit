@@ -50,7 +50,7 @@ jobs:
       AIKIT_TEST_RABBITMQ: "amqp://aikit:aikit-ci@localhost:5672/"
       AIKIT_TEST_SQS: "http://localhost:9324"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -81,7 +81,7 @@ jobs:
   imagem:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Construir a imagem do exemplo
         run: docker build -f samples/AiKit.Sample.Api/Dockerfile -t aikit-exemplo:ci .
       - name: Subir e conferir /health
