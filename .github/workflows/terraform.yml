@@ -50,7 +50,7 @@ jobs:
       localstack:
         image: localstack/localstack:4.14.0
         env:
-          SERVICES: sqs,sns,iam,sts,cloudwatch
+          SERVICES: sqs,sns,iam,sts
         ports: ["4566:4566"]
         options: >-
           --health-cmd "curl -sf http://localhost:4566/_localstack/health" --health-interval 3s --health-timeout 5s --health-retries 40
@@ -59,6 +59,8 @@ jobs:
       AWS_SECRET_ACCESS_KEY: test
       AWS_REGION: us-east-1
       AWS_ENDPOINT_URL: http://localhost:4566
+      # O CloudWatch do LocalStack 4.14.0 devolve InternalError no DescribeAlarms: o alarme fica só na validação estática
+      TF_VAR_alarme: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3

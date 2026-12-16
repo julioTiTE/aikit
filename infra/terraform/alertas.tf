@@ -14,6 +14,7 @@ resource "aws_sns_topic_subscription" "email" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "erros" {
+  count               = var.alarme ? 1 : 0
   alarm_name          = "${var.prefixo}-ingestao-erros"
   alarm_description   = "Pedido de indexação na fila de erros: veja o tipo do erro no painel e reenvie."
   namespace           = "AWS/SQS"

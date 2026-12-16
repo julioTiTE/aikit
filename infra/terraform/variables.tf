@@ -67,3 +67,9 @@ variable "email_alertas" {
   default     = ""
   sensitive   = true
 }
+
+variable "alarme" {
+  description = "Cria o alarme do CloudWatch na fila de erros. Na AWS: true. No LocalStack 4.14.0 o CloudWatch falha no DescribeAlarms (InternalError), então o CI e o aikit.ps1 -Com aws usam false."
+  type        = bool
+  default     = true
+}

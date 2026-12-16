@@ -130,7 +130,7 @@ $catalogo = [ordered]@{
             # Credenciais de mentira (o LocalStack aceita qualquer uma), só nesta janela
             $env:AWS_ACCESS_KEY_ID = "test"; $env:AWS_SECRET_ACCESS_KEY = "test"; $env:AWS_REGION = "us-east-1"
             & terraform "-chdir=$terraform" init -input=false | Out-Null
-            & terraform "-chdir=$terraform" apply -auto-approve -input=false -var "localstack=true"
+            & terraform "-chdir=$terraform" apply -auto-approve -input=false -var "localstack=true" -var "alarme=false"   # CloudWatch do LocalStack 4.14.0 falha
             if ($LASTEXITCODE -ne 0) { Aviso "O terraform apply falhou (veja acima)."; $script:falhou = $true; return }
             Ok "Filas criadas pelo Terraform (terraform output, em infra\terraform, mostra os endereços)."
         }

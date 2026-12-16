@@ -75,7 +75,7 @@ services:
     container_name: aikit-localstack
     profiles: ["aws"]
     environment:
-      SERVICES: sqs,sns,iam,sts,cloudwatch
+      SERVICES: sqs,sns,iam,sts
       LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
     ports:
       - "127.0.0.1:4566:4566"
