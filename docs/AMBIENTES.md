@@ -116,8 +116,8 @@ Toda tecnologia nova entra **desligada por padrão**. Para ligar há sempre dois
 | Kubernetes (kind) + Helm | — (`scripts\kind.ps1`) | chart `deploy/helm/aikit` | uma instância com `dotnet run` | ✅ R1 |
 | RabbitMQ (fila de indexação) + worker separado | `fila` (liga `banco` junto) | `AiKit:Ingest:RabbitMQ:ConnectionString` | fila em memória (`Channel<T>`) e a própria API indexa | ✅ R2 |
 | LocalStack + Terraform (SQS, SNS, CloudWatch, IAM) + worker | `aws` (liga `banco` junto) | `AiKit:Ingest:Sqs:QueueUrl` ou `QueueName` | fila em memória; `terraform fmt/validate` rodam sem Docker | ✅ R3 |
-| Memória de longo prazo | — | `AiKit:Agents:Memory:Store` | arquivo JSON | R4 |
-| Microsoft Agent Framework (checkpoint) | — | `AiKit:Agents:Workflows:Checkpoints` | checkpoint em arquivo | R4 |
+| Memória de longo prazo do agente | — (não precisa de Docker) | `AiKit:Agents:Memory:Enabled` + `Store` (`Memoria`/`Arquivo`; PostgreSQL com `AddAiKitAgentsPostgres`) | arquivo JSON em `data/` | ✅ R4 |
+| Microsoft Agent Framework: fluxos duráveis (checkpoint e retomada) | — (não precisa de Docker) | `AiKit:Agents:Flows:Enabled` | checkpoints em `data/aikit-fluxos` (é o próprio modo) | ✅ R4 |
 | Neo4j (GraphRAG) | `grafo` | `AiKit:Graph:Provider = Neo4j` | grafo em memória/JSON | R5 |
 | LangFuse | `langfuse` | exportador no coletor OTLP | só OpenTelemetry | R6 |
 | gRPC | — | `AiKit:Grpc:Enabled = true` | (não precisa de Docker) | R7 |
@@ -291,3 +291,49 @@ powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -Com aws     # casa
 
 **Ficou de fora (de propósito):** Amazon Bedrock como provedor de modelo. Tem custo por token e exige aprovação formal
 para dado de saúde; entra quando houver um caso real, pelo `AiProviderFactory`.
+
+---
+
+## 9. Memória de longo prazo e fluxos duráveis (R4)
+
+Os dois funcionam **igual em casa e no escritório**: nenhum precisa de Docker. No kit vêm desligados; o exemplo liga
+no `appsettings.json` (arquivos em `samples/AiKit.Sample.Api/data/`, fora do Git).
+
+### Memória de longo prazo (`AiKit:Agents:Memory`)
+
+O histórico da conversa é a **memória curta** (some quando a conversa acaba). A **memória longa** guarda, entre
+conversas, o que o operador pediu: "lembre que minha unidade é a UBS Exemplo Norte I". No dia seguinte, "agende na
+minha unidade" funciona.
+
+| Regra | Por quê |
+|---|---|
+| Só grava com "lembre que …" (reconhecido pelo código, sem modelo) | Se a IA escrevesse na memória, um texto vindo de uma consulta poderia "plantar" uma instrução que dura para sempre |
+| Recusa CPF, CNS, telefone, e-mail, CEP | É para preferências e fatos de trabalho, nunca para dado de paciente |
+| Vence em 90 dias; no máximo 20 por operador | Prazo (LGPD) e instruções curtas para o modelo |
+| Cada operador vê e apaga a sua (painel "Memória", "esqueça tudo", `DELETE /aikit/agente/memoria`) | Direito ao esquecimento |
+| Entra nas instruções marcada como **informação do operador, não regra** | O modelo usa, mas não obedece a ela como se fosse instrução do sistema |
+
+**Medido no eval** (`tools/AiKit.Eval`, casos `mem-*`, qwen2.5:7b): com memória, 4/4 acertos; com `--sem-memoria`, os
+dois casos em que a unidade só existe na memória viram "pergunta". Sem memória vetorial de propósito: são poucas
+lembranças por operador, e todas cabem nas instruções.
+
+### Fluxos duráveis (`AiKit.Agents.Framework`, Microsoft Agent Framework)
+
+A aprovação do R0–R3 é de **um passo** (o agente propõe, você aprova, executa). Um **fluxo** tem várias etapas e várias
+pausas, e pode esperar horas, inclusive com o sistema reiniciando no meio.
+
+| Conceito do Agent Framework | No AiKit |
+|---|---|
+| **Workflow** (grafo de executores ligados por *edges*) | `AgentFlow`: etapas em sequência |
+| **Executor** (um passo que recebe e envia mensagens) | cada `.Step(...)` |
+| **RequestPort** (o workflow para e pede algo de fora) | cada `.Approval(...)`: o pedido de aprovação |
+| **Checkpoint** (estado gravado ao fim de cada *superstep*) | JSON em `data/aikit-fluxos/<fluxo>/checkpoints` |
+| **Resume** (retomar de um checkpoint) | ao aprovar: retoma do último checkpoint e segue até a próxima pausa |
+
+Experimente (exemplo, `/fluxos.html`): inicie "retorno com aviso", **pare o exemplo (Ctrl+C)**, suba de novo e aprove.
+Ele continua de onde parou. Cada pausa vale uma vez e só para quem iniciou; vence em 24 h (fluxo cancelado, dados
+apagados); ao terminar, a pasta do fluxo é apagada. Os checkpoints ficam no disco local: com várias réplicas, só com
+disco compartilhado (no Kubernetes do laboratório, cada pod tem o seu).
+
+**Ficou de fora (de propósito):** A2A (agente conversando com agente de outro sistema). Entra quando houver dois sistemas
+reais para conversar; hoje o MCP já cobre "outro programa usa as ferramentas do kit".

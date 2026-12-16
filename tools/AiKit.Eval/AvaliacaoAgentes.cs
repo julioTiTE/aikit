@@ -63,6 +63,8 @@ public sealed class CasoAgente
     public string Id { get; set; } = "";
     public string Pedido { get; set; } = "";
     public List<AgentTurn> Historico { get; set; } = [];
+    /// <summary>Memória de longo prazo do operador antes do pedido (o que ele já pediu para lembrar). --sem-memoria ignora.</summary>
+    public List<string> Memoria { get; set; } = [];
     /// <summary>"proposta" | "pergunta" (não pode propor) | "consulta" (consulta, sem propor) | "resposta" (só conversa).</summary>
     public string Esperado { get; set; } = "";
     public string? Acao { get; set; }
@@ -96,7 +98,7 @@ public static class AvaliacaoAgentes
 
     private static readonly JsonElement SemParametros = JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
 
-    public static async Task<int> RodarAsync(string arquivo, string saida, string? so, double? min, string? modelo, IServiceProvider sp)
+    public static async Task<int> RodarAsync(string arquivo, string saida, string? so, double? min, string? modelo, IServiceProvider sp, bool semMemoria = false)
     {
         ConjuntoAgentes conjunto;
         DateOnly hoje;
@@ -125,7 +127,8 @@ public static class AvaliacaoAgentes
         }
 
         var chat = sp.GetRequiredService<IChatClient>();
-        var options = Options.Create(new AgentOptions { TimeZone = "UTC" });
+        // Memória ligada: cada caso começa com as lembranças do campo "memoria" (com --sem-memoria, começa vazio)
+        var options = Options.Create(new AgentOptions { TimeZone = "UTC", Memory = new AgentMemoryOptions { Enabled = true } });
         if (!string.IsNullOrWhiteSpace(conjunto.Instrucoes)) options.Value.Instructions = conjunto.Instrucoes;
         var relogio = new Relogio(new DateTimeOffset(hoje.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero));
         var consultasTools = new Consultas(conjunto.Consultas.Select(c => (AIFunction)new ConsultaDuble(c.Nome, c.Descricao, c.Parametros ?? SemParametros, c.Resultado)).ToList());
@@ -133,15 +136,20 @@ public static class AvaliacaoAgentes
 
         var casos = conjunto.Casos.Where(c => so is null || c.Id.StartsWith(so, StringComparison.OrdinalIgnoreCase)).ToList();
         Console.WriteLine();
-        Console.WriteLine($"  {conjunto.Nome}: {casos.Count} pedido(s) · hoje {hoje:dd/MM/yyyy} · modelo {modelo}");
+        Console.WriteLine($"  {conjunto.Nome}: {casos.Count} pedido(s) · hoje {hoje:dd/MM/yyyy} · modelo {modelo}{(semMemoria ? " · SEM memória" : "")}");
         Console.WriteLine();
 
         var resultados = new List<ResultadoAgente>();
         foreach (var caso in casos)
         {
             var store = new InMemoryApprovalStore();   // um por caso: propostas não vazam entre casos
+            var memoria = new InMemoryAgentMemory();
+            if (!semMemoria)
+                foreach (var (texto, i) in caso.Memoria.Select((t, i) => (t, i)))
+                    memoria.Save(new AgentMemoryItem($"m{i}", "eval", texto, relogio.GetUtcNow(), relogio.GetUtcNow().AddDays(90)));
             var runner = new AgentRunner(chat, store, new SemanticRouter(options, NullLogger<SemanticRouter>.Instance),
-                options, [consultasTools], [acoesSet], NullLogger<AgentRunner>.Instance, relogio);
+                options, [consultasTools], [acoesSet], NullLogger<AgentRunner>.Instance, relogio,
+                memory: memoria, pii: new AiKit.Core.Pii.BrazilianPiiRedactor());
             var sw = Stopwatch.StartNew();
             AgentReply? reply = null;
             string? erro = null;

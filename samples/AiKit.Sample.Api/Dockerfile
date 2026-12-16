@@ -15,6 +15,7 @@ COPY src/AiKit.AspNetCore/AiKit.AspNetCore.csproj src/AiKit.AspNetCore/
 COPY src/AiKit.Mcp/AiKit.Mcp.csproj src/AiKit.Mcp/
 COPY src/AiKit.Studio/AiKit.Studio.csproj src/AiKit.Studio/
 COPY src/AiKit.Agents/AiKit.Agents.csproj src/AiKit.Agents/
+COPY src/AiKit.Agents.Framework/AiKit.Agents.Framework.csproj src/AiKit.Agents.Framework/
 COPY src/AiKit.Agents.Postgres/AiKit.Agents.Postgres.csproj src/AiKit.Agents.Postgres/
 COPY src/AiKit.Observability/AiKit.Observability.csproj src/AiKit.Observability/
 COPY src/AiKit.Redis/AiKit.Redis.csproj src/AiKit.Redis/

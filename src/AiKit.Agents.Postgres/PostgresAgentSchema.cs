@@ -12,6 +12,7 @@ internal sealed partial class PostgresAgentSchema(NpgsqlDataSource db, AgentPost
     public string Proposals { get; } = Valid(o.TablePrefix) + "_propostas";
     public string Runs { get; } = Valid(o.TablePrefix) + "_execucoes";
     public string Decisions { get; } = Valid(o.TablePrefix) + "_decisoes";
+    public string Memory { get; } = Valid(o.TablePrefix) + "_memoria";
 
     public void Ensure()
     {
@@ -59,6 +60,17 @@ internal sealed partial class PostgresAgentSchema(NpgsqlDataSource db, AgentPost
                     exec_ms     bigint NULL
                 );
                 CREATE INDEX IF NOT EXISTS {Decisions}_criada ON {Decisions} (criada);
+
+                -- Memória de longo prazo: o texto que o operador pediu para lembrar (filtrado de dado pessoal), com prazo.
+                CREATE TABLE IF NOT EXISTS {Memory} (
+                    id          text PRIMARY KEY,
+                    usuario     text NOT NULL,
+                    texto       text NOT NULL,
+                    criada      timestamptz NOT NULL,
+                    vence       timestamptz NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS {Memory}_usuario ON {Memory} (usuario, criada);
+                CREATE INDEX IF NOT EXISTS {Memory}_vence ON {Memory} (vence);
                 """);
             cmd.ExecuteNonQuery();
             _ready = true;

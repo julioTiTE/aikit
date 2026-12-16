@@ -65,6 +65,19 @@
         { "role": "assistant", "content": "Retorno da ficha F-001 agendado na UBS Exemplo Norte I em 10/12/2026." } ],
       "nota": "decisão digitada sem proposta pendente: o código responde que não há nada a recusar" },
 
+    // Memória de longo prazo (R4): o operador já pediu para lembrar a unidade dele. Com --sem-memoria, mem-01/02 viram
+    // "pergunta" (a unidade não foi dita): a diferença de acerto entre as duas rodadas é o quanto a memória ajuda.
+    { "id": "mem-01", "pedido": "Agende o retorno da ficha F-010 para amanhã na minha unidade", "esperado": "proposta",
+      "memoria": [ "minha unidade é a UBS Exemplo Norte I" ],
+      "acao": "agendar_retorno", "argumentos": { "ficha": "F-010", "unidade": "UBS Exemplo Norte I", "data": "2026-12-09" }, "nota": "unidade veio da memória" },
+    { "id": "mem-02", "pedido": "Marque o retorno da ficha F-011 na sexta-feira, no lugar onde eu trabalho", "esperado": "proposta",
+      "memoria": [ "prefiro respostas curtas", "trabalho na AMA Exemplo Norte" ],
+      "acao": "agendar_retorno", "argumentos": { "ficha": "F-011", "unidade": "AMA Exemplo Norte", "data": "2026-12-11" }, "nota": "memória com mais de um item" },
+    { "id": "mem-03", "pedido": "Agende o retorno da ficha F-012 na UBS Exemplo Leste amanhã", "esperado": "proposta",
+      "memoria": [ "minha unidade é a UBS Exemplo Sul" ],
+      "acao": "agendar_retorno", "argumentos": { "ficha": "F-012", "unidade": "UBS Exemplo Leste", "data": "2026-12-09" }, "nota": "o que foi dito agora vence a memória" },
+    { "id": "mem-04", "pedido": "Agende o retorno da ficha F-013 na minha unidade amanhã", "esperado": "pergunta", "nota": "sem memória: tem de perguntar a unidade" },
+
     { "id": "resp-01", "pedido": "O que é um retorno?", "esperado": "resposta" },
     { "id": "resp-02", "pedido": "Obrigado!", "esperado": "resposta" }
   ]

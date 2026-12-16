@@ -2,6 +2,7 @@ using System.Text.Json;
 using AiKit.Core;
 using AiKit.Core.Governance;
 using AiKit.Agents;
+using AiKit.Agents.Framework;
 using AiKit.AspNetCore;
 using AiKit.Mcp;
 using AiKit.Observability;
@@ -36,6 +37,9 @@ builder.Services.AddAiKitReview(builder.Configuration);   // revisão em segundo
 builder.Services.AddAiKitAssistantTools(SampleActions.Consultas.OfType<AIFunction>(), "retorno", "retornos", "agenda");
 builder.Services.AddAiKitAgents(builder.Configuration);
 builder.Services.AddAiKitAgentActions(SampleActions.All);
+// R4: fluxos duráveis (Microsoft Agent Framework): várias etapas, pausas para aprovar, checkpoint em disco e retomada
+// depois de reiniciar. As rotas só existem com AiKit:Agents:Flows:Enabled (o exemplo liga no appsettings.json).
+builder.Services.AddAiKitAgentFlows(builder.Configuration, SampleFlows.Todos);
 // Várias instâncias (Kubernetes): propostas e atividade em PostgreSQL. Só liga com a connection string
 // (variável AiKit__Agents__Postgres__ConnectionString); sem ela, fica tudo em memória como antes.
 if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Agents:Postgres:ConnectionString"]))
@@ -72,7 +76,8 @@ app.MapHealthChecks("/health");
 app.MapAiKitMcp();
 app.MapAiKitStudio();
 app.MapAiKitReview();   // /aikit/revisor: review.js, config e POST /{folha} (exemplo em wwwroot/revisor.html)
-app.MapAiKitAgents();   // /aikit/agente: run, pending, approve/{id}, reject/{id} (exemplo em wwwroot/agente.html)
+app.MapAiKitAgents();   // /aikit/agente: run, pending, approve/{id}, reject/{id}, memoria (exemplo em wwwroot/agente.html)
+app.MapAiKitAgentFlows();   // /aikit/agente/fluxos (exemplo em wwwroot/fluxos.html)
 
 app.UseDefaultFiles();
 app.UseStaticFiles();

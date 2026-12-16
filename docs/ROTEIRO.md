@@ -6,7 +6,7 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.15.0)
+## O que já existe (até a 0.16.0)
 
 | Pacote | O que faz |
 |---|---|
@@ -19,6 +19,7 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 | `AiKit.Redis` | Chaves do Data Protection, cache de respostas e `IDistributedCache` no Redis (0.13) |
 | `AiKit.RabbitMQ` + `tools/AiKit.Worker` | Fila de indexação no RabbitMQ com worker separado (0.14) |
 | `AiKit.Sqs` + `infra/terraform` | Fila no Amazon SQS/LocalStack, infraestrutura em Terraform (0.15) |
+| Memória do agente + `AiKit.Agents.Framework` | Memória de longo prazo e fluxos duráveis com checkpoint (Microsoft Agent Framework) (0.16) |
 | `AiKit.Mcp` | Servidor MCP com as mesmas ferramentas (Claude, Cursor, Copilot) |
 | `AiKit.Observability` | OpenTelemetry → Jaeger, Prometheus, Grafana |
 | `AiKit.Studio` | Central de IA (3D, com modo leve 2D) |
@@ -63,10 +64,16 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
   contra o ElasticMQ (`AIKIT_TEST_SQS`).
 - Ficou de fora: Bedrock (custo por token e aprovação para dado de saúde).
 
-### ⏳ R4 · Memória de longo prazo + Microsoft Agent Framework (0.16)
-- `IAgentMemory`: preferências e fatos entre conversas; arquivo JSON (fallback) ou pgvector. Passa pelo mascaramento,
-  tem prazo, o usuário vê e apaga (direito ao esquecimento), sem dado de paciente. O eval mede se ajuda.
-- `AiKit.Agents.Framework`: workflows com checkpoint (pausar esperando aprovação e retomar após reiniciar). Bônus: A2A.
+### ✅ R4 · Memória de longo prazo + Microsoft Agent Framework (0.16)
+- **Memória de longo prazo** (`IAgentMemory`, no `AiKit.Agents`): o operador diz "lembre que …" e o código grava (a IA
+  não escreve na memória). Recusa dado pessoal, vence em 90 dias, o operador vê e apaga ("esqueça tudo", painel, API).
+  Stores: memória, arquivo JSON (escritório) e PostgreSQL (`AddAiKitAgentsPostgres`). Sem busca vetorial: poucas lembranças.
+- **Eval:** casos `mem-*` e `--sem-memoria` para comparar. qwen2.5:7b: 100% com memória; sem, os casos que dependem dela caem.
+- **`AiKit.Agents.Framework`** (Microsoft Agent Framework 1.29, Workflows): `AgentFlow` com etapas e aprovações;
+  cada aprovação é um RequestPort, cada passo grava checkpoint em disco, e a decisão retoma do checkpoint, mesmo depois
+  de reiniciar (testado matando o processo). Pausa de uso único, por usuário, com prazo; dados apagados ao terminar.
+- Exemplo: painel "Memória" em `agente.html` e `fluxos.html` (fluxo "retorno com aviso", duas aprovações).
+- Ficou de fora: A2A (sem dois sistemas reais para conversar ainda).
 
 ### ⏳ R5 · GraphRAG (0.17)
 - Grafo de relações (tabela → coluna → tela → regra → erro) para responder "se eu mudar a coluna X, o que quebra?".

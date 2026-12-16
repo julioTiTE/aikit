@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AiKit · Fluxos duráveis com aprovação (exemplo)</title>
+<!-- Exemplo do AiKit.Agents.Framework (Microsoft Agent Framework): etapas em sequência, pausas para aprovar,
+     checkpoint em disco. Pare o exemplo no meio do fluxo, suba de novo e aprove: ele continua de onde parou. -->
+<style>
+  :root { --bg: #04080c; --surface: #0a1118; --line: #1b2a36; --text: #e2ecf2; --muted: #8a9db0; --neon: #3ae6ff; --ok: #5ff0a2; --warn: #ffc46b; --bad: #ff7a85; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(120% 80% at 75% 10%, #0b1c26 0%, var(--bg) 60%); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid var(--line); }
+  header a { color: var(--muted); text-decoration: none; } header a:hover { color: var(--text); } header b { color: var(--neon); font-weight: 600; }
+  main { max-width: 900px; margin: 0 auto; padding: 28px 24px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; font-weight: 600; } h2 { font-size: 17px; margin: 28px 0 10px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--surface); margin-top: 10px; }
+  .card.wait { border-color: rgba(255, 196, 107, .45); background: rgba(255, 196, 107, .06); }
+  .card b.tag { color: var(--warn); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; display: block; margin-bottom: 4px; }
+  form.start { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 10px; align-items: end; margin-top: 10px; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  input { font: inherit; color: var(--text); background: #06101a; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; }
+  input:focus { outline: 2px solid var(--neon); outline-offset: 1px; }
+  button { font: inherit; padding: 8px 16px; border-radius: 9px; border: 1px solid var(--line); background: #0f1a24; color: var(--text); cursor: pointer; }
+  button.primary { background: var(--neon); color: #03141a; border-color: var(--neon); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+  #out { margin-top: 12px; font-size: 14px; }
+  @media (max-width: 640px) { form.start { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <a href="/"><b>AiKit</b></a>
+  <span class="muted">Fluxos duráveis · Microsoft Agent Framework · dados fictícios</span>
+  <a href="/agente.html" style="margin-left:auto">Agente</a>
+  <a href="/aikit/studio/">Studio</a>
+</header>
+
+<main>
+  <h1>Fluxos que esperam você, mesmo depois de reiniciar</h1>
+  <p class="muted">Cada etapa é um executor do Agent Framework; cada aprovação é uma pausa que grava um <b>checkpoint</b> em disco.
+    Experimente: inicie, pare o exemplo (Ctrl+C), suba de novo e aprove. O fluxo continua de onde parou.</p>
+  <p class="muted" id="info"></p>
+
+  <div id="flows"></div>
+  <h2>Esperando a sua aprovação</h2>
+  <div id="pending"><p class="muted">Carregando…</p></div>
+</main>
+
+<script>
+  const base = "/aikit/agente";
+  let cfg = null;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+  async function config() {
+    if (!cfg) cfg = await fetch(base + "/config", { credentials: "same-origin" }).then((r) => r.json());
+    return cfg;
+  }
+  async function post(path, body) {
+    const c = await config();
+    const res = await fetch(base + path, {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", [c.header || "RequestVerificationToken"]: c.token },
+      body: JSON.stringify(body || {}),
+    });
+    return res.json().catch(() => ({ status: "erro", message: "Resposta inválida." }));
+  }
+  const amanha = (() => { const d = new Date(); d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+  const exemplos = { ficha: "F-001", unidade: "UBS Exemplo Norte I", data: amanha };
+
+  function show(r) {
+    const out = document.getElementById("out");
+    out.textContent = `${r.message}${r.done && r.done.length ? " Etapas feitas: " + r.done.join(" → ") + "." : ""}`;
+    out.style.color = r.status === "concluido" ? "var(--ok)" : r.status === "aguardando" ? "var(--warn)" : r.status === "recusado" ? "var(--muted)" : "var(--bad)";
+  }
+
+  function pendingCard(p) {
+    const card = el("div", "card wait");
+    const until = new Date(p.expiresAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    card.append(el("b", "tag", `${p.flow} · ${p.step}`), el("div", null, p.summary));
+    const row = el("div", "row");
+    const yes = el("button", "primary", "Aprovar"), no = el("button", null, "Recusar");
+    yes.type = no.type = "button";
+    const decide = async (what) => { yes.disabled = no.disabled = true; show(await post(`/fluxos/${encodeURIComponent(p.id)}/${what}`)); load(); };
+    yes.onclick = () => decide("aprovar");
+    no.onclick = () => decide("recusar");
+    row.append(yes, no, el("span", "muted", `vale até ${until}`));
+    card.append(row);
+    return card;
+  }
+
+  async function load() {
+    const res = await fetch(base + "/fluxos", { credentials: "same-origin" });
+    if (!res.ok) {
+      document.getElementById("pending").replaceChildren(el("p", "muted", "Fluxos desligados (AiKit:Agents:Flows:Enabled) ou sem acesso."));
+      return;
+    }
+    const data = await res.json();
+    document.getElementById("info").textContent = `Uma pausa espera até ${data.horas} h; depois o fluxo é cancelado e os dados apagados.`;
+    const flows = document.getElementById("flows");
+    if (!flows.childElementCount) {
+      for (const f of data.fluxos) {
+        const card = el("div", "card");
+        card.append(el("b", null, f.name), el("div", "muted", f.description));
+        const form = el("form", "start");
+        for (const name of f.inputs) {
+          const label = el("label", null, name);
+          const input = el("input"); input.name = name; input.value = exemplos[name] || ""; input.required = true;
+          label.append(input); form.append(label);
+        }
+        const go = el("button", "primary", "Iniciar"); go.type = "submit";
+        form.append(go);
+        form.onsubmit = async (e) => {
+          e.preventDefault(); go.disabled = true;
+          const dados = Object.fromEntries(new FormData(form).entries());
+          show(await post("/fluxos/" + encodeURIComponent(f.name), { dados }));
+          go.disabled = false; load();
+        };
+        card.append(form, Object.assign(el("div"), { id: "out" }));
+        flows.append(card);
+      }
+    }
+    const pending = document.getElementById("pending");
+    pending.replaceChildren(...(data.pendentes.length ? data.pendentes.map(pendingCard) : [el("p", "muted", "Nada esperando você.")]));
+  }
+  load();
+</script>
+</body>
+</html>

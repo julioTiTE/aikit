@@ -8,7 +8,7 @@ public sealed class AgentPostgresOptions
     /// <summary>Connection string (variável de ambiente ou user-secrets; nunca no appsettings versionado).</summary>
     public string ConnectionString { get; set; } = "";
 
-    /// <summary>Prefixo das tabelas: {prefixo}_propostas, {prefixo}_execucoes, {prefixo}_decisoes.</summary>
+    /// <summary>Prefixo das tabelas: {prefixo}_propostas, {prefixo}_execucoes, {prefixo}_decisoes, {prefixo}_memoria.</summary>
     public string TablePrefix { get; set; } = "aikit_agente";
 
     /// <summary>Dias que a atividade (só metadados) fica guardada. As propostas somem ao decidir ou vencer.</summary>
