@@ -11,8 +11,8 @@
 
   <ItemGroup>
     <!-- Versões flutuantes para o primeiro restore. Depois de funcionar, fixe as versões resolvidas. -->
-    <PackageReference Include="Microsoft.Extensions.AI" Version="10.*" />
-    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.*-*" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="11.*" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.*-*" />
     <PackageReference Include="OllamaSharp" Version="5.*" />
   </ItemGroup>
 
