@@ -15,8 +15,8 @@
 
   <ItemGroup>
     <PackageReference Include="StackExchange.Redis" Version="2.*" />
-    <PackageReference Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis" Version="10.*" />
-    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.*" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis" Version="11.*" />
+    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="11.*" />
   </ItemGroup>
 
 </Project>
