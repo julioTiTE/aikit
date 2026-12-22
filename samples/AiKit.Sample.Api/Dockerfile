@@ -21,6 +21,8 @@ COPY src/AiKit.Observability/AiKit.Observability.csproj src/AiKit.Observability/
 COPY src/AiKit.Redis/AiKit.Redis.csproj src/AiKit.Redis/
 COPY src/AiKit.RabbitMQ/AiKit.RabbitMQ.csproj src/AiKit.RabbitMQ/
 COPY src/AiKit.Sqs/AiKit.Sqs.csproj src/AiKit.Sqs/
+COPY src/AiKit.Graph/AiKit.Graph.csproj src/AiKit.Graph/
+COPY src/AiKit.Graph.Neo4j/AiKit.Graph.Neo4j.csproj src/AiKit.Graph.Neo4j/
 COPY samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj samples/AiKit.Sample.Api/
 RUN dotnet restore samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj
 COPY src/ src/

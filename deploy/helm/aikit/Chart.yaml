@@ -3,5 +3,5 @@ name: aikit
 description: Exemplo do AiKit no Kubernetes (laboratório) - várias réplicas com estado compartilhado em Redis e PostgreSQL.
 type: application
 # Versão do chart (muda quando o chart muda) e versão do app (a do Directory.Build.props)
-version: 0.1.3
-appVersion: "0.16.0"
+version: 0.1.4
+appVersion: "0.17.0"

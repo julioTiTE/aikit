@@ -1,0 +1,81 @@
+{
+  // Eval do GRAFO (GraphRAG) com o sistema FICTÍCIO do exemplo (samples/AiKit.Sample.Api/grafo). Sem IA: roda no CI.
+  //   dotnet run --project tools/AiKit.Eval -- --root samples/AiKit.Sample.Api --grafo tools/AiKit.Eval/exemplos/grafo/casos.json --min 85
+  // "item": o id que o texto deve achar. "esperado": o que TEM de aparecer no impacto. "proibido": o que NÃO pode aparecer
+  // (mede falso alarme: um grafo que liga tudo a tudo teria cobertura de 100% e seria inútil).
+  // "ambiguo": o certo é devolver as opções ("esperado" = as opções). "naoExiste": o certo é dizer que não achou.
+  "nome": "Exemplo: sistema fictício de fichas e retornos",
+  "fontes": [
+    { "type": "sql", "path": "grafo/banco" },
+    { "type": "csharp", "path": "grafo/codigo" },
+    { "type": "razor", "path": "grafo/telas" },
+    { "type": "json", "path": "grafo/manual.json" }
+  ],
+  "profundidade": 5,
+  "casos": [
+    {
+      "id": "imp-01", "alvo": "ficha.data_nascimento", "item": "coluna:ficha.data_nascimento",
+      "nota": "a pergunta-modelo: telas, regras, mensagens e código que quebram se a coluna mudar",
+      "esperado": [
+        "tela:Fichas/Editar", "tela:Fichas/Salvar", "tela:Relatório mensal de nascimentos",
+        "regra:ficha.ck_ficha_nascimento", "regra:Ficha.DataNascimento.Required", "regra:FichaValidator.DataNascimento",
+        "erro:regra:FichaValidator.DataNascimento:A data de nascimento não pode ser no futuro.",
+        "erro:regra:Ficha.DataNascimento.Required:Informe a data de nascimento.",
+        "erro:metodo:FichaService.CriarAsync:Data de nascimento inválida.",
+        "metodo:FichaRepository.Buscar", "metodo:FichaRepository.Salvar", "metodo:FichaService.CriarAsync", "metodo:FichaService.Abrir",
+        "propriedade:Ficha.DataNascimento"
+      ],
+      "proibido": [ "tela:Fichas/Encerrar", "tela:GET /api/retornos/pendentes", "metodo:FichaRepository.AtualizarSituacao", "coluna:ficha.numero", "tabela:ficha" ]
+    },
+    {
+      "id": "imp-02", "alvo": "a coluna situacao da ficha", "item": "coluna:ficha.situacao",
+      "esperado": [ "metodo:FichaRepository.AtualizarSituacao", "procedimento:fn_fechar_fichas_antigas", "propriedade:Ficha.Situacao",
+                    "metodo:FichaService.Encerrar", "tela:Fichas/Encerrar" ],
+      "proibido": [ "tela:Fichas/Editar", "tela:Fichas/Salvar", "metodo:FichaRepository.Buscar" ]
+    },
+    {
+      "id": "imp-03", "alvo": "tabela unidade", "item": "tabela:unidade",
+      "nota": "a tabela chega nas colunas, na chave estrangeira de ficha e na view",
+      "esperado": [ "coluna:unidade.regiao", "regra:unidade.regiao.check", "classe:Unidade", "metodo:RetornoService.UnidadesAtivas",
+                    "tela:GET /api/unidades/{regiao}", "visao:vw_retornos_pendentes", "tela:Painel de retornos (BI)", "coluna:ficha.unidade_id" ],
+      "proibido": [ "metodo:FichaRepository.AtualizarSituacao", "procedimento:fn_fechar_fichas_antigas" ]
+    },
+    {
+      "id": "imp-04", "alvo": "vw_retornos_pendentes", "item": "visao:vw_retornos_pendentes",
+      "esperado": [ "tela:GET /api/retornos/pendentes", "tela:Painel de retornos (BI)" ],
+      "proibido": [ "tela:POST /api/retornos", "metodo:RetornoService.Agendar" ]
+    },
+    {
+      "id": "imp-05", "alvo": "retorno.observacao", "item": "coluna:retorno.observacao",
+      "esperado": [ "metodo:FichaRepository.ListarRetornos", "metodo:RetornoService.Agendar", "propriedade:Retorno.Observacao",
+                    "regra:Retorno.Observacao.MaxLength", "erro:regra:Retorno.Observacao.MaxLength:A observação passa de 300 caracteres.",
+                    "tela:POST /api/retornos" ],
+      "proibido": [ "visao:vw_retornos_pendentes", "tela:Painel de retornos (BI)", "tela:Fichas/Editar" ]
+    },
+    {
+      "id": "imp-06", "alvo": "regra FichaValidator.DataNascimento", "item": "regra:FichaValidator.DataNascimento",
+      "esperado": [ "erro:regra:FichaValidator.DataNascimento:A data de nascimento não pode ser no futuro." ],
+      "proibido": [ "tela:Fichas/Editar", "coluna:ficha.data_nascimento" ]
+    },
+    {
+      "id": "imp-07", "alvo": "FichaRepository.Buscar", "item": "metodo:FichaRepository.Buscar",
+      "esperado": [ "metodo:FichaService.Abrir", "tela:Fichas/Editar" ],
+      "proibido": [ "tela:Fichas/Salvar", "tela:Fichas/Encerrar" ]
+    },
+    {
+      "id": "imp-08", "alvo": "a propriedade UnidadeId da Ficha", "item": "propriedade:Ficha.UnidadeId",
+      "esperado": [ "regra:FichaValidator.UnidadeId", "erro:regra:FichaValidator.UnidadeId:Escolha a unidade da ficha.", "tela:Fichas/Editar" ],
+      "proibido": [ "coluna:retorno.unidade_id", "coluna:ficha.unidade_id" ]
+    },
+
+    { "id": "res-01", "alvo": "data de nascimento da ficha", "item": "coluna:ficha.data_nascimento", "nota": "coluna antes de propriedade" },
+    { "id": "res-02", "alvo": "a tabela de fichas", "item": "tabela:ficha" },
+    { "id": "res-03", "alvo": "Relatório mensal de nascimentos", "item": "tela:Relatório mensal de nascimentos" },
+    { "id": "res-04", "alvo": "mensagem Escolha a unidade da ficha", "item": "erro:regra:FichaValidator.UnidadeId:Escolha a unidade da ficha." },
+    { "id": "res-05", "alvo": "tela Fichas/Salvar", "item": "tela:Fichas/Salvar" },
+    { "id": "amb-01", "alvo": "coluna unidade_id", "ambiguo": true, "esperado": [ "coluna:ficha.unidade_id", "coluna:retorno.unidade_id" ] },
+    { "id": "amb-02", "alvo": "coluna id", "ambiguo": true, "esperado": [ "coluna:ficha.id", "coluna:retorno.id", "coluna:unidade.id" ] },
+    { "id": "nada-01", "alvo": "tabela_que_nao_existe", "naoExiste": true },
+    { "id": "nada-02", "alvo": "coluna cpf do paciente", "naoExiste": true, "nota": "não inventa o mais parecido" }
+  ]
+}

@@ -7,7 +7,7 @@
 # O jeito fácil é o script, que liga o profile e as variáveis de ambiente juntos:
 #   powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -Com banco,obs
 #
-# Profiles: ollama, redis, fila, aws. Próximas rodadas acrescentam outros aqui (fila, grafo, aws, langfuse); veja docs/ROTEIRO.md.
+# Profiles: ollama, redis, fila, aws, grafo. Próximas rodadas acrescentam outros aqui (langfuse…); veja docs/ROTEIRO.md.
 # Senhas abaixo são de LABORATÓRIO (banco descartável, porta só em 127.0.0.1). Nunca use em servidor.
 services:
   postgres:
@@ -85,6 +85,28 @@ services:
       timeout: 5s
       retries: 40
 
+  # Neo4j (profile "grafo"): banco de grafos para o GraphRAG (AiKit.Graph.Neo4j). Sem ele, o grafo fica em memória/arquivo.
+  #   docker compose --profile grafo up -d     (ou: scripts\aikit.ps1 -Com grafo)
+  #   Navegador do Neo4j: http://localhost:7474 (usuário e senha de laboratório: neo4j / aikit-lab-123)
+  #   Consulta de exemplo: MATCH p = (d:AiKitNo)-[:DEPENDE*1..4]->(:AiKitNo {id: 'coluna:ficha.data_nascimento'}) RETURN p
+  neo4j:
+    image: neo4j:5.26-community
+    container_name: aikit-neo4j
+    profiles: ["grafo"]
+    environment:
+      NEO4J_AUTH: neo4j/aikit-lab-123
+      NEO4J_server_memory_heap_max__size: 512m   # laboratório: pouca memória basta para o grafo de um sistema
+      NEO4J_server_memory_pagecache_size: 256m
+    ports:
+      - "127.0.0.1:7474:7474"   # navegador (HTTP)
+      - "127.0.0.1:7687:7687"   # Bolt (aplicações)
+    volumes:
+      - neo4jdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p aikit-lab-123 'RETURN 1' || exit 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 40
   # Ollama em container. Opcional: o aikit.ps1 usa o Ollama NATIVO (mesma porta 11434), então os dois não podem rodar juntos.
   #   docker compose --profile ollama up -d
   #   docker exec -it aikit-ollama ollama pull qwen2.5:7b
@@ -110,4 +132,5 @@ volumes:
   pgdata:
   redisdata:
   rabbitdata:
+  neo4jdata:
   ollama:

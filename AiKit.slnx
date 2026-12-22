@@ -13,6 +13,8 @@
     <Project Path="src/AiKit.Observability/AiKit.Observability.csproj" />
     <Project Path="src/AiKit.Agents.Framework/AiKit.Agents.Framework.csproj" />
     <Project Path="src/AiKit.Agents.Postgres/AiKit.Agents.Postgres.csproj" />
+    <Project Path="src/AiKit.Graph/AiKit.Graph.csproj" />
+    <Project Path="src/AiKit.Graph.Neo4j/AiKit.Graph.Neo4j.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj" />

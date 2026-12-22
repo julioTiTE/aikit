@@ -44,6 +44,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 | `AiKit.Rag` | Chunking, embeddings, pgvector com HNSW, resposta **citando fontes**, limiar de relevância | RAG, embeddings, busca semântica, banco vetorial |
 | `AiKit.Extract` | **"A IA extrai, o código decide"** para qualquer texto: fatos de opção, sim/não, número, data e trecho, validados e ancorados no texto; comparação com o formulário em C# | Saída estruturada, extração de informação, guardrails |
 | `AiKit.Agents` | Agente que consulta sozinho e **altera só com aprovação humana** (propostas de uso único, por usuário, com prazo); roteador semântico por embeddings | Agentes, human-in-the-loop, router, guardrails |
+| `AiKit.Graph` | **GraphRAG**: grafo do sistema extraído do SQL, do C# (Roslyn) e das telas; responde "o que quebra se eu mudar X?" percorrendo as dependências (Neo4j opcional) | GraphRAG, grafos de conhecimento, Neo4j/Cypher, análise estática |
 | Sample API | Chat e agente com **SSE streaming**, RAG, página de testes | Streaming de tokens, UX de latência, tool calling, agent loop |
 | Testes | Mascaramento, validação de documentos, streaming, chunker | Testes automatizados |
 
@@ -543,6 +544,21 @@ app.MapAiKitAgentFlows();   // GET /aikit/agente/fluxos · POST /fluxos/{nome} �
 
 Conceitos e experimentos: [docs/AMBIENTES.md](docs/AMBIENTES.md#9-memória-de-longo-prazo-e-fluxos-duráveis-r4).
 
+### GraphRAG: "se eu mudar X, o que quebra?" (`AiKit.Graph`, desde a 0.17)
+
+O sistema vira um grafo (tabela → coluna → propriedade → tela, regra → mensagem de erro), extraído do DDL SQL, do C#
+(Roslyn), das telas Razor e de um JSON manual. O **código** percorre as dependências; a IA só escolhe a ferramenta.
+
+```csharp
+builder.Services.AddAiKitGraph(builder.Configuration);   // AiKit:Graph:Enabled = true, Sources = [{ Type: "sql", Path: "db" }, …]
+// builder.Services.AddAiKitGraphNeo4j(builder.Configuration);   // opcional: AiKit:Graph:Neo4j:Uri (pacote AiKit.Graph.Neo4j)
+app.MapAiKitGraph();   // GET /aikit/grafo/status · /buscar?q= · /impacto?alvo= · /relacoes?alvo=
+```
+
+As ferramentas `analisar_impacto` e `relacoes_do_item` entram sozinhas no assistente, no agente e no MCP. Produção sem
+código-fonte no servidor: gere o grafo fora (`aikit-eval --root <sistema> --grafo casos.json --salvar-grafo grafo.json`)
+e use `Store: "Arquivo"`. No exemplo: `http://localhost:5280/grafo.html`. Conceitos: [docs/AMBIENTES.md](docs/AMBIENTES.md#10-graphrag-se-eu-mudar-x-o-que-quebra-r5).
+
 ## 4.7 Observabilidade (`AiKit.Observability` + `deploy/observability`)
 
 **Uma linha no sistema** (e `"AiKit": { "Observability": { "Enabled": true } }`):
@@ -637,7 +653,7 @@ O workflow `kubernetes.yml` sobe o kind no CI e prova o motivo do Redis: **sem**
 
 ## 4.9 Automação de engenharia: publicação e segurança
 
-**Publicar uma versão** (os 13 pacotes de `src/` vão juntos):
+**Publicar uma versão** (os 15 pacotes de `src/` vão juntos):
 ```bash
 # 1. suba <Version> no Directory.Build.props (ex.: 0.8.0) num PR e faça o merge
 git checkout main && git pull

@@ -1,0 +1,37 @@
+{
+  // Eval de FERRAMENTAS do grafo (GraphRAG): o modelo chama analisar_impacto / relacoes_do_item quando a pergunta é
+  // sobre o que quebra ou quem usa um item do sistema, e NÃO confunde com as ferramentas de dados (unidades, data/hora).
+  // Ferramentas dublês: nada é executado. As pegadinhas citam "tabela", "coluna" ou "unidade" sem pedir impacto.
+  //   dotnet run --project tools/AiKit.Eval -- --root tools/AiKit.Eval/exemplos/ferramentas --ferramentas tools/AiKit.Eval/exemplos/ferramentas/grafo.json
+  "nome": "Exemplo: ferramentas do grafo (sistema fictício)",
+  "instrucoes": "Você ajuda o operador e o desenvolvedor de um sistema de saúde FICTÍCIO (exemplo do AiKit).\n- Se a mensagem pergunta o que quebra, o que é afetado ou o impacto de mudar uma tabela, coluna, tela, regra ou método do sistema, chame analisar_impacto com o item como foi escrito (ex.: ficha.data_nascimento).\n- Se pergunta do que um item depende ou quem usa um item, chame relacoes_do_item.\n- Se pede a lista de unidades de uma região ou a data/hora atual, chame a ferramenta adequada.\n- Se pede explicação, conceito ou é só conversa, NÃO chame ferramenta: responda em uma frase.",
+  "ferramentas": [
+    { "nome": "analisar_impacto", "descricao": "Mostra o que pode quebrar se um item do sistema mudar (tabela, coluna, tela, regra, método): tudo o que depende dele, direta e indiretamente (telas, regras, mensagens, código).",
+      "parametros": { "type": "object", "properties": { "alvo": { "type": "string", "description": "O item, como está no banco ou no código. Ex.: ficha.data_nascimento, tabela unidade, tela Fichas/Editar" } }, "required": [ "alvo" ] } },
+    { "nome": "relacoes_do_item", "descricao": "Mostra só o primeiro nível de um item do sistema (tabela, coluna, tela, regra, método): do que ele depende e quem o usa diretamente.",
+      "parametros": { "type": "object", "properties": { "alvo": { "type": "string", "description": "O item, como está no banco ou no código. Ex.: ficha.unidade_id, FichaRepository.Salvar" } }, "required": [ "alvo" ] } },
+    { "nome": "buscar_unidades_saude", "descricao": "Lista unidades de saúde fictícias por região (norte, sul, leste, oeste, centro).",
+      "parametros": { "type": "object", "properties": { "regiao": { "type": "string", "description": "Região: norte, sul, leste, oeste ou centro" } }, "required": [ "regiao" ] } },
+    { "nome": "data_hora_atual", "descricao": "Retorna data e hora atuais em São Paulo.",
+      "parametros": { "type": "object", "properties": {} } }
+  ],
+  "casos": [
+    { "id": "imp-01", "pergunta": "Se eu mudar a coluna ficha.data_nascimento, o que quebra?", "esperada": "analisar_impacto", "argumentos": { "alvo": "ficha.data_nascimento" } },
+    { "id": "imp-02", "pergunta": "Qual o impacto de alterar a tabela unidade?", "esperada": "analisar_impacto", "argumentos": { "alvo": "unidade" } },
+    { "id": "imp-03", "pergunta": "Vou renomear retorno.observacao. O que é afetado?", "esperada": "analisar_impacto", "argumentos": { "alvo": "retorno.observacao" } },
+    { "id": "imp-04", "pergunta": "o que depende da view vw_retornos_pendentes?", "esperada": "analisar_impacto", "argumentos": { "alvo": "vw_retornos_pendentes" } },
+    { "id": "imp-05", "pergunta": "Posso apagar o método FichaRepository.Buscar sem quebrar nada?", "esperada": "analisar_impacto", "argumentos": { "alvo": "FichaRepository.Buscar" } },
+    { "id": "imp-06", "pergunta": "Se eu tirar a regra FichaValidator.DataNascimento, quais telas e mensagens mudam?", "esperada": "analisar_impacto", "argumentos": { "alvo": "FichaValidator.DataNascimento" } },
+
+    { "id": "rel-01", "pergunta": "Quais tabelas e colunas o método FichaRepository.Salvar usa?", "esperada": "relacoes_do_item", "argumentos": { "alvo": "FichaRepository.Salvar" } },
+    { "id": "rel-02", "pergunta": "Quem usa a coluna ficha.unidade_id?", "esperada": "relacoes_do_item", "argumentos": { "alvo": "ficha.unidade_id" } },
+
+    { "id": "unid-01", "pergunta": "Quais unidades de saúde existem na zona norte?", "esperada": "buscar_unidades_saude", "argumentos": { "regiao": "norte" }, "nota": "cita unidade, não é impacto" },
+    { "id": "hora-01", "pergunta": "Que horas são agora?", "esperada": "data_hora_atual" },
+
+    { "id": "nada-01", "pergunta": "O que é uma chave estrangeira?", "esperada": null, "nota": "conceito de banco" },
+    { "id": "nada-02", "pergunta": "Explique o que é análise de impacto.", "esperada": null, "nota": "pegadinha: cita impacto, pede conceito" },
+    { "id": "nada-03", "pergunta": "Qual a diferença entre tabela e view?", "esperada": null, "nota": "pegadinha: cita tabela" },
+    { "id": "nada-04", "pergunta": "Como faço para adicionar uma coluna no PostgreSQL?", "esperada": null, "nota": "pegadinha: cita coluna" }
+  ]
+}

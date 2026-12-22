@@ -118,7 +118,8 @@ Toda tecnologia nova entra **desligada por padrão**. Para ligar há sempre dois
 | LocalStack + Terraform (SQS, SNS, CloudWatch, IAM) + worker | `aws` (liga `banco` junto) | `AiKit:Ingest:Sqs:QueueUrl` ou `QueueName` | fila em memória; `terraform fmt/validate` rodam sem Docker | ✅ R3 |
 | Memória de longo prazo do agente | — (não precisa de Docker) | `AiKit:Agents:Memory:Enabled` + `Store` (`Memoria`/`Arquivo`; PostgreSQL com `AddAiKitAgentsPostgres`) | arquivo JSON em `data/` | ✅ R4 |
 | Microsoft Agent Framework: fluxos duráveis (checkpoint e retomada) | — (não precisa de Docker) | `AiKit:Agents:Flows:Enabled` | checkpoints em `data/aikit-fluxos` (é o próprio modo) | ✅ R4 |
-| Neo4j (GraphRAG) | `grafo` | `AiKit:Graph:Provider = Neo4j` | grafo em memória/JSON | R5 |
+| GraphRAG: grafo do sistema (`AiKit.Graph`) | — (não precisa de Docker) | `AiKit:Graph:Enabled` + `Sources` (`Store`: `Memoria`/`Arquivo`) | grafo em memória (montado dos fontes) ou arquivo JSON | ✅ R5 |
+| Neo4j (`AiKit.Graph.Neo4j`) | `grafo` | `AiKit:Graph:Neo4j:Uri` (+ `User`, `Password`) | grafo em memória ou arquivo JSON | ✅ R5 |
 | LangFuse | `langfuse` | exportador no coletor OTLP | só OpenTelemetry | R6 |
 | gRPC | — | `AiKit:Grpc:Enabled = true` | (não precisa de Docker) | R7 |
 | Whisper (áudio e vídeo → RAG) | — | `AiKit:Rag:Whisper:ModelPath` | (não precisa de Docker) | R8 |
@@ -337,3 +338,54 @@ disco compartilhado (no Kubernetes do laboratório, cada pod tem o seu).
 
 **Ficou de fora (de propósito):** A2A (agente conversando com agente de outro sistema). Entra quando houver dois sistemas
 reais para conversar; hoje o MCP já cobre "outro programa usa as ferramentas do kit".
+
+## 10. GraphRAG: "se eu mudar X, o que quebra?" (R5)
+
+**RAG comum** acha *trechos de texto* parecidos com a pergunta. Ele não responde bem a "o que quebra se eu mudar a coluna
+`data_nascimento`?": a resposta não está escrita em nenhum documento, está espalhada no banco, no código e nas telas.
+**GraphRAG** guarda o sistema como um **grafo**: itens (nós) ligados por dependências (arestas). Aí a pergunta vira um
+percurso: quem depende da coluna, quem depende de quem depende, e assim por diante.
+
+| Do quê | Vira | Como |
+|---|---|---|
+| DDL SQL (PostgreSQL e SQL Server) | tabelas, colunas, chaves estrangeiras, CHECK (regra), views, procedimentos, gatilhos | leitor tolerante de DDL (aspas, colchetes, `GO`, `$$`) |
+| C# | classes, propriedades, métodos, SQL dentro de strings, telas (controllers, rotas `MapGet`…), regras (`[Required]`, `RuleFor`) e mensagens de erro | **Roslyn**: árvore de sintaxe + modelo semântico |
+| Razor (`.cshtml`, `.razor`) | telas e o que elas exibem (`@model`, `asp-for`, `@bind`) | leitura das diretivas |
+| JSON manual | o que o código não mostra (painel de BI, planilha, sistema externo) | declarado à mão |
+
+**Quem decide é o código.** A IA só escolhe a ferramenta (`analisar_impacto` ou `relacoes_do_item`) e o texto do item. O
+percurso no grafo é determinístico: o mesmo grafo dá sempre a mesma resposta, com o caminho de cada item até o alvo. Nome
+ambíguo ("coluna unidade_id" existe em duas tabelas) vira uma pergunta com as opções; item que não existe vira "não
+achei". Nada de "o mais parecido".
+
+**Roslyn** é o compilador do C# como biblioteca. A **árvore de sintaxe** é o código como árvore (classe → método →
+chamada). O **modelo semântico** diz a quem cada nome se refere (`f.DataNascimento` é a propriedade da classe `Ficha`).
+Aqui ele é montado só com o código lido, sem as DLLs do sistema: o que vem de fora (EF Core, ASP.NET) não resolve, e aí
+vale um plano B pelo nome, só quando o nome é único (melhor faltar uma relação do que inventar).
+
+| Store | Quando | Modo |
+|---|---|---|
+| `Memoria` (padrão) | o servidor tem o código-fonte (laboratório, máquina do desenvolvedor) | monta dos `Sources` a cada início |
+| `Arquivo` | produção sem código-fonte no servidor | o grafo é montado fora (`aikit-eval --grafo … --salvar-grafo grafo.json`) e o sistema só lê o JSON |
+| Neo4j (`-Com grafo`) | explorar o grafo visualmente, grafos grandes, vários sistemas no mesmo banco | `AddAiKitGraphNeo4j`; consultas em Cypher com parâmetros |
+
+**Neo4j** é o banco de grafos mais usado; a linguagem dele é o **Cypher**, que desenha o padrão que você procura:
+`(tela)-[:DEPENDE]->(coluna)`. No navegador do Neo4j (`http://localhost:7474`), experimente:
+
+```cypher
+MATCH p = (d:AiKitNo)-[:DEPENDE*1..4]->(:AiKitNo {id: 'coluna:ficha.data_nascimento'}) RETURN p
+```
+
+As consultas do AiKit (impacto, relações) são as **mesmas** em memória e no Neo4j: o store só responde "quem depende
+destes itens", um nível por vez. O CI confere que os dois dão o mesmo resultado.
+
+Experimente (exemplo, `/grafo.html` ou pergunte ao agente "se eu mudar a coluna ficha.data_nascimento, o que quebra?"):
+o sistema fictício fica em `samples/AiKit.Sample.Api/grafo` (banco, código, tela e JSON manual).
+
+**Medido:** eval do grafo sem IA (`--grafo`, no CI com mínimo de 85%): 17 casos, 100%, sem falso alarme; escolha da
+ferramenta com qwen2.5:7b (`exemplos/ferramentas/grafo.json`): 13/14. Os casos foram escritos junto com os extratores:
+o teste de verdade é rodar no grafo de um sistema real e conferir com quem conhece o sistema.
+
+**Limites conhecidos:** o schema do banco é ignorado (`dbo.ficha` = `ficha`); SQL montado em tempo de execução (texto
+vindo de variável) não aparece; em T-SQL com `BEGIN…END`, separe os lotes com `GO`; Angular/React não são lidos (use o
+JSON manual).

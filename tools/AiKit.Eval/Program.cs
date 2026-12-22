@@ -34,6 +34,8 @@
 //   --ferramentas <arquivo> avalia o FUNCTION CALLING (ferramenta certa, argumentos, chamadas indevidas, tempo)
 //   --agentes <arquivo>     avalia o AGENTE (propõe certo, pergunta quando falta informação, não inventa argumentos)
 //   --sem-memoria           (agentes) ignora o campo "memoria" dos casos: rode com e sem para medir se a memória ajuda
+//   --grafo <arquivo>       avalia o GRAFO (GraphRAG): acha o item certo, cobertura do impacto e falsos alarmes. Sem IA.
+//   --salvar-grafo <arq>    (grafo) grava o grafo montado em JSON (o arquivo do store "Arquivo" do sistema)
 
 using System.Diagnostics;
 using System.Globalization;
@@ -61,8 +63,14 @@ if (opts.Embeddings is not null && opts.Base is null)
     return 2;
 }
 
-var perguntasPath = Path.GetFullPath(opts.Revisor ?? opts.Ferramentas ?? opts.Agentes ?? opts.Perguntas);
+var perguntasPath = Path.GetFullPath(opts.Revisor ?? opts.Ferramentas ?? opts.Agentes ?? opts.Grafo ?? opts.Perguntas);
 var saida = Path.GetFullPath(opts.Saida ?? Path.Combine(Path.GetDirectoryName(perguntasPath)!, "resultados"));
+
+// Modo grafo: sem modelo (determinístico), não precisa da configuração de IA do sistema
+if (opts.Grafo is not null)
+    return await AvaliacaoGrafo.RodarAsync(perguntasPath, opts.Root, saida, opts.So, opts.Min,
+        opts.SalvarGrafo is null ? null : Path.GetFullPath(opts.SalvarGrafo));
+
 Directory.SetCurrentDirectory(opts.Root);
 
 var overrides = new Dictionary<string, string?>();
@@ -307,6 +315,8 @@ sealed class Argumentos
     public string? Revisor { get; private set; }
     public string? Ferramentas { get; private set; }
     public string? Agentes { get; private set; }
+    public string? Grafo { get; private set; }
+    public string? SalvarGrafo { get; private set; }
 
     public static Argumentos? Ler(string[] args)
     {
@@ -324,6 +334,8 @@ sealed class Argumentos
                     case "--revisor": a.Revisor = Valor(); break;
                     case "--ferramentas": a.Ferramentas = Valor(); break;
                     case "--agentes": a.Agentes = Valor(); break;
+                    case "--grafo": a.Grafo = Valor(); break;
+                    case "--salvar-grafo": a.SalvarGrafo = Valor(); break;
                     case "--saida": a.Saida = Valor(); break;
                     case "--modelo": a.Modelo = Valor(); break;
                     case "--temperatura": a.Temperatura = double.Parse(Valor().Replace(',', '.'), CultureInfo.InvariantCulture); break;
@@ -356,7 +368,7 @@ sealed class Argumentos
                     default: throw new ArgumentException($"opção desconhecida: {args[i]}");
                 }
             }
-            if (string.IsNullOrWhiteSpace(a.Perguntas) && a.Revisor is null && a.Ferramentas is null && a.Agentes is null) throw new ArgumentException("informe --perguntas <arquivo.json> (assistente), --revisor <arquivo.json> (revisor de ficha) --ferramentas <arquivo.json> (function calling) ou --agentes <arquivo.json> (agente)");
+            if (string.IsNullOrWhiteSpace(a.Perguntas) && a.Revisor is null && a.Ferramentas is null && a.Agentes is null && a.Grafo is null) throw new ArgumentException("informe --perguntas <arquivo.json> (assistente), --revisor <arquivo.json> (revisor de ficha), --ferramentas <arquivo.json> (function calling), --agentes <arquivo.json> (agente) ou --grafo <arquivo.json> (grafo)");
             if (!Directory.Exists(a.Root)) throw new ArgumentException($"pasta --root não existe: {a.Root}");
             return a;
         }

@@ -41,6 +41,10 @@ public static class AiKitTelemetry
     public static readonly Counter<long> WorkflowSteps = Meter.CreateCounter<long>("aikit.workflow.steps", "{step}",
         "Etapas de fluxos duráveis (Microsoft Agent Framework), por fluxo, etapa e desfecho (ok, aguardando, aprovada, recusada, erro, vencido).");
 
+    // ─────────── grafo de conhecimento (GraphRAG) ───────────
+    public static readonly Counter<long> GraphQueries = Meter.CreateCounter<long>("aikit.graph.queries", "{query}",
+        "Consultas ao grafo de conhecimento, por operação (impacto, relacoes, buscar) e desfecho (ok, nao_encontrado, ambiguo, carregando).");
+
     // ─────────── ferramentas ───────────
     public static readonly Counter<long> ToolCalls = Meter.CreateCounter<long>("aikit.tool.calls", "{call}",
         "Chamadas de ferramenta, por nome, origem (agente, assistente, mcp, studio) e resultado (ok).");

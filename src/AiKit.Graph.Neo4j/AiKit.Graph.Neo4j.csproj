@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.Graph.Neo4j</PackageId>
+    <Description>Grafo de conhecimento do AiKit (GraphRAG) no Neo4j: itens como nós :AiKitNo e dependências como relações :DEPENDE, consultadas em Cypher com parâmetros. As consultas de impacto são as mesmas do grafo em memória.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.Graph\AiKit.Graph.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Neo4j.Driver" Version="6.*" />
+  </ItemGroup>
+
+</Project>
