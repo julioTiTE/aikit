@@ -21,7 +21,7 @@ jobs:
   estatico:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
       - name: Formatação (terraform fmt)
         run: terraform fmt -check -diff -recursive
@@ -63,7 +63,7 @@ jobs:
       # O CloudWatch do LocalStack 4.14.0 devolve InternalError no DescribeAlarms: o alarme fica só na validação estática
       TF_VAR_alarme: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false     # saída "crua" do terraform output (para ler no shell)
