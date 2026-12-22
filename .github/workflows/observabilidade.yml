@@ -34,8 +34,9 @@ jobs:
       - name: Validar configurações
         working-directory: deploy/observability
         run: |
-          docker run --rm -v "$PWD/otel-collector.yaml:/cfg.yaml:ro" otel/opentelemetry-collector-contrib:0.128.0 validate --config=/cfg.yaml
-          docker run --rm --entrypoint promtool -v "$PWD/prometheus.yml:/p.yml:ro" prom/prometheus:v3.4.1 check config /p.yml
+          # Sempre com as imagens do docker-compose.yml: num PR do Dependabot, quem valida é a versão NOVA
+          docker compose run --rm --no-deps otel-collector validate --config=/etc/otelcol/config.yaml
+          docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
           python3 -c "import json; json.load(open('grafana/dashboards/aikit.json'))"
 
       - name: Subir a pilha
@@ -71,14 +72,21 @@ jobs:
           check 'gen_ai_client_operation_duration_seconds_count{service_name="aikit-exemplo"}'
           check 'aikit_agent_runs_total{service_name="aikit-exemplo",outcome="erro"}'
           check 'dotnet_process_memory_working_set_bytes{service_name="aikit-exemplo"}'
-          curl -sf http://localhost:16686/api/services | jq -e '.data | index("aikit-exemplo")'
-          curl -sf "http://localhost:16686/api/traces?service=aikit-exemplo&operation=aikit.agent.run&limit=5" | jq -e '.data | length > 0'
+          # API v3 do Jaeger (a antiga saiu na 2.21); a busca exige o intervalo de tempo
+          curl -sf http://localhost:16686/api/v3/services | jq -e '.services | index("aikit-exemplo")'
+          curl -sf --get http://localhost:16686/api/v3/traces \
+            --data-urlencode "query.service_name=aikit-exemplo" --data-urlencode "query.operation_name=aikit.agent.run" \
+            --data-urlencode "query.start_time_min=$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)" \
+            --data-urlencode "query.start_time_max=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | jq -e '.result.resourceSpans | length > 0'
 
       - name: Conferir Grafana (painel e fontes de dados)
         run: |
           curl -sf http://localhost:3000/api/health
           curl -sf -u "admin:admin" http://localhost:3000/api/dashboards/uid/aikit | jq -e '.dashboard.panels | length > 20'
           curl -sf -u "admin:admin" http://localhost:3000/api/datasources/uid/prometheus/health | jq -e '.status == "OK"'
+          curl -sf -u "admin:admin" http://localhost:3000/api/datasources/uid/jaeger/health | jq -e '.status == "OK"'
+          # O Grafana enxerga os serviços do Jaeger (pega mudança de API entre os dois)
+          curl -sf -u "admin:admin" http://localhost:3000/api/datasources/uid/jaeger/resources/services | jq -e 'tostring | contains("aikit-exemplo")'
 
       - name: Logs (se falhar)
         if: failure()

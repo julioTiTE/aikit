@@ -6,7 +6,7 @@ name: aikit-observabilidade
 
 services:
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.128.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
@@ -17,7 +17,7 @@ services:
     restart: unless-stopped
 
   jaeger:
-    image: jaegertracing/jaeger:2.7.0
+    image: jaegertracing/jaeger:2.23.0
     environment:
       JAEGER_LISTEN_HOST: 0.0.0.0   # dentro da rede do compose (o coletor precisa alcançar a porta 4317)
     ports:
@@ -46,6 +46,8 @@ services:
       GF_USERS_VIEWERS_CAN_EDIT: "true"
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/aikit.json
+      # O Jaeger 2.21 removeu a API antiga (/api/services, /api/traces); com isto o Grafana usa a /api/v3
+      GF_FEATURE_TOGGLES_ENABLE: jaegerEnableGrpcEndpoint
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
