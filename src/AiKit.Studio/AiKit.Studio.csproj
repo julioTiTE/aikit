@@ -14,7 +14,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Npgsql" />
     <ProjectReference Include="..\AiKit.AspNetCore\AiKit.AspNetCore.csproj" />
     <ProjectReference Include="..\AiKit.Agents\AiKit.Agents.csproj" />
   </ItemGroup>
