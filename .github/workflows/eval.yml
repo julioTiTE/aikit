@@ -60,7 +60,7 @@ jobs:
         run: dotnet build tools/AiKit.Eval -c Release
 
       - name: Cache do modelo
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.ollama-models
           key: ollama-${{ env.MODELO }}
