@@ -120,6 +120,7 @@ Toda tecnologia nova entra **desligada por padrão**. Para ligar há sempre dois
 | Microsoft Agent Framework: fluxos duráveis (checkpoint e retomada) | — (não precisa de Docker) | `AiKit:Agents:Flows:Enabled` | checkpoints em `data/aikit-fluxos` (é o próprio modo) | ✅ R4 |
 | GraphRAG: grafo do sistema (`AiKit.Graph`) | — (não precisa de Docker) | `AiKit:Graph:Enabled` + `Sources` (`Store`: `Memoria`/`Arquivo`) | grafo em memória (montado dos fontes) ou arquivo JSON | ✅ R5 |
 | Neo4j (`AiKit.Graph.Neo4j`) | `grafo` | `AiKit:Graph:Neo4j:Uri` (+ `User`, `Password`) | grafo em memória ou arquivo JSON | ✅ R5 |
+| Cota de tokens por usuário | — (não precisa de Docker) | `AiKit:Security:TokenBudget:Enabled` + `MaxTokens`, `WindowMinutes` | contagem em memória; com Redis, comum às réplicas | ✅ R10 |
 | LangFuse | `langfuse` | exportador no coletor OTLP | só OpenTelemetry | R6 |
 | gRPC | — | `AiKit:Grpc:Enabled = true` | (não precisa de Docker) | R7 |
 | Whisper (áudio e vídeo → RAG) | — | `AiKit:Rag:Whisper:ModelPath` | (não precisa de Docker) | R8 |

@@ -12,7 +12,7 @@ public static class SampleTools
 {
     public static readonly IList<AITool> All =
     [
-        AIFunctionFactory.Create(DataHoraAtual, "data_hora_atual", "Retorna data e hora atuais em São Paulo."),
+        AIFunctionFactory.Create(DataHoraAtual, "data_hora_atual", "Informa que horas são agora e qual é a data de hoje (São Paulo)."),
         AIFunctionFactory.Create(BuscarUnidades, "buscar_unidades_saude", "Lista unidades de saúde fictícias por região (norte, sul, leste, oeste, centro)."),
         AIFunctionFactory.Create(IdadeGestacional, "calcular_idade_gestacional", "Calcula a idade gestacional a partir da data da última menstruação (DUM)."),
     ];

@@ -62,6 +62,14 @@ public sealed class AgentAction(AIFunction function, Func<IReadOnlyDictionary<st
         return problems;
     }
 
+    /// <summary>Argumentos ancorados (<see cref="Grounded"/>) que o operador NÃO disse: vieram de uma consulta.</summary>
+    public IReadOnlyList<string> NotSaidBy(IReadOnlyDictionary<string, string> args, string operatorSaid)
+    {
+        var heard = AiKit.Extract.ExtractText.Normalize(operatorSaid);
+        return [.. Grounded.Where(n => args.TryGetValue(n, out var v) && !string.IsNullOrWhiteSpace(v)
+                                       && !AiKit.Extract.ExtractText.IsAnchored(v.Trim(), heard)).Select(n => n.Replace('_', ' '))];
+    }
+
     private static readonly System.Text.RegularExpressions.Regex DateWords = new(
         @"\b(hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana que vem|proxima semana|mes que vem|proximo mes|dia \d{1,2})\b|\d{1,2}/\d{1,2}|\d{4}-\d{2}-\d{2}",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);

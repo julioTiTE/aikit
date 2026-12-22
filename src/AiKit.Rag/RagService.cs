@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using AiKit.Core;
+using AiKit.Core.Security;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 
@@ -29,8 +30,10 @@ public sealed partial class RagService(
     IChatClient chat,
     IEmbeddingGenerator<string, Embedding<float>> embeddings,
     IVectorStore store,
-    IOptions<RagOptions> options)
+    IOptions<RagOptions> options,
+    IOptions<SecurityOptions>? security = null)
 {
+    private readonly InjectionMode _injection = (security?.Value ?? new SecurityOptions()).Documents;
     private readonly RagOptions _o = options.Value;
     private readonly Lazy<string> _systemPrompt = new(() => ResolvePrompt(options.Value));
 
@@ -374,8 +377,9 @@ public sealed partial class RagService(
     {
         var ctx = new StringBuilder();
         foreach (var s in sources)
-            ctx.Append("<trecho n=\"").Append(s.Number).Append("\" fonte=\"").Append(s.Source).Append("\">\n")
-               .Append(s.Excerpt).Append("\n</trecho>\n\n");
+            // O documento é DADO: não pode fechar o próprio bloco (</trecho>) nem passar ordens ao modelo
+            ctx.Append("<trecho n=\"").Append(s.Number).Append("\" fonte=\"").Append(PromptGuard.Attribute(s.Source)).Append("\">\n")
+               .Append(PromptGuard.Guard(s.Excerpt, _injection, "documento").Text).Append("\n</trecho>\n\n");
 
         return
         [

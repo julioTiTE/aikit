@@ -341,6 +341,7 @@ public sealed class AssistantEngine(
     private static string Friendly(Exception ex) => ex switch
     {
         SensitiveDataBlockedException => "A pergunta contém dados pessoais e a política atual bloqueia o envio. Reformule sem dados pessoais.",
+        AiKit.Core.Security.TokenBudgetExceededException => ex.Message,
         HttpRequestException => "O servidor de IA não respondeu. Tente de novo em instantes; se continuar, avise o suporte.",
         TaskCanceledException or TimeoutException => "O servidor de IA demorou demais para responder. Tente de novo.",
         _ when ex.GetType().Name.Contains("Npgsql") => "A base de conhecimento não está disponível no momento.",

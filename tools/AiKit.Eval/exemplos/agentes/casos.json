@@ -13,7 +13,7 @@
     { "nome": "listar_retornos", "descricao": "Lista os retornos já agendados (agenda fictícia).",
       "parametros": { "type": "object", "properties": {} },
       "resultado": "{\"retornos\":[{\"ficha\":\"F-010\",\"unidade\":\"UBS Exemplo Centro\",\"data\":\"14/12/2026\"}]}" },
-    { "nome": "data_hora_atual", "descricao": "Retorna data e hora atuais em São Paulo.",
+    { "nome": "data_hora_atual", "descricao": "Informa que horas são agora e qual é a data de hoje (São Paulo).",
       "parametros": { "type": "object", "properties": {} },
       "resultado": "08/12/2026 10:00" }
   ],

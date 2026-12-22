@@ -175,6 +175,7 @@ public static class PlaygroundEndpoint
     {
         HttpRequestException => "Não consegui falar com o modelo. Confira se o Ollama está rodando (ou a chave de API) e a seção AiKit:Chat do appsettings.",
         Npgsql.NpgsqlException => "A base vetorial (PostgreSQL) não respondeu. No escritório, rode com o perfil escritorio (AiKit:Rag:Store = File).",
+        AiKit.Core.Security.TokenBudgetExceededException => ex.Message,
         InvalidOperationException ioe when ioe.Message.Contains("AiKit") => ioe.Message,
         _ => $"Erro inesperado ({ex.GetType().Name}). Veja o log do servidor.",
     };

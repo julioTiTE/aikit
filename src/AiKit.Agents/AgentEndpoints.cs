@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using AiKit.Core.Security;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -91,6 +92,10 @@ public static class AgentEndpoints
             catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested)
             {
                 return Results.Empty;
+            }
+            catch (TokenBudgetExceededException ex)
+            {
+                return Results.Json(new { erro = ex.Message }, Json, statusCode: StatusCodes.Status429TooManyRequests);
             }
             catch (Exception ex) when (ex is HttpRequestException or TimeoutException or InvalidOperationException)
             {

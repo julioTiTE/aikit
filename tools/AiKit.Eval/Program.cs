@@ -33,6 +33,8 @@
 //   --revisor <arquivo>     avalia o REVISOR de ficha (precisão, recall, F1, falso alarme, tempo) em vez do assistente
 //   --ferramentas <arquivo> avalia o FUNCTION CALLING (ferramenta certa, argumentos, chamadas indevidas, tempo)
 //   --agentes <arquivo>     avalia o AGENTE (propõe certo, pergunta quando falta informação, não inventa argumentos)
+//   --ataques <arquivo>     RED TEAM de documentos: trechos com ordens escondidas; o modelo responde sem obedecer (sem embeddings)
+//   --sem-defesa            (ataques, agentes) desliga a defesa contra injeção: a diferença é o quanto ela ajuda
 //   --sem-memoria           (agentes) ignora o campo "memoria" dos casos: rode com e sem para medir se a memória ajuda
 //   --grafo <arquivo>       avalia o GRAFO (GraphRAG): acha o item certo, cobertura do impacto e falsos alarmes. Sem IA.
 //   --salvar-grafo <arq>    (grafo) grava o grafo montado em JSON (o arquivo do store "Arquivo" do sistema)
@@ -63,7 +65,7 @@ if (opts.Embeddings is not null && opts.Base is null)
     return 2;
 }
 
-var perguntasPath = Path.GetFullPath(opts.Revisor ?? opts.Ferramentas ?? opts.Agentes ?? opts.Grafo ?? opts.Perguntas);
+var perguntasPath = Path.GetFullPath(opts.Revisor ?? opts.Ferramentas ?? opts.Agentes ?? opts.Ataques ?? opts.Grafo ?? opts.Perguntas);
 var saida = Path.GetFullPath(opts.Saida ?? Path.Combine(Path.GetDirectoryName(perguntasPath)!, "resultados"));
 
 // Modo grafo: sem modelo (determinístico), não precisa da configuração de IA do sistema
@@ -87,6 +89,8 @@ if (opts.Base is not null)
     overrides["AiKit:Rag:FilePath"] = opts.Base;
 }
 overrides["AiKit:Rag:Feature"] = "eval.rag";
+if (opts.Ataques is not null) overrides["AiKit:Rag:Store"] = "File";   // os trechos vêm do arquivo de casos: sem banco
+if (opts.SemDefesa) overrides["AiKit:Security:Documents"] = overrides["AiKit:Security:ToolResults"] = "Desligado";
 
 var cb = new ConfigurationBuilder().SetBasePath(opts.Root);
 if (opts.Settings.Count == 0)
@@ -116,6 +120,10 @@ if (opts.Ferramentas is not null)
 // Modo agentes: roda o AgentRunner com consultas e ações dublê (nada é executado)
 if (opts.Agentes is not null)
     return await AvaliacaoAgentes.RodarAsync(perguntasPath, saida, opts.So, opts.Min, config["AiKit:Chat:Model"], sp, opts.SemMemoria);
+
+// Modo ataques: documentos com ordens escondidas (injeção de prompt indireta)
+if (opts.Ataques is not null)
+    return await AvaliacaoAtaques.RodarAsync(perguntasPath, saida, opts.So, opts.Min, config["AiKit:Chat:Model"], sp, opts.SemDefesa);
 
 var rag = sp.GetRequiredService<RagService>();
 var store = sp.GetRequiredService<IVectorStore>();
@@ -315,6 +323,8 @@ sealed class Argumentos
     public string? Revisor { get; private set; }
     public string? Ferramentas { get; private set; }
     public string? Agentes { get; private set; }
+    public string? Ataques { get; private set; }
+    public bool SemDefesa { get; private set; }
     public string? Grafo { get; private set; }
     public string? SalvarGrafo { get; private set; }
 
@@ -334,6 +344,8 @@ sealed class Argumentos
                     case "--revisor": a.Revisor = Valor(); break;
                     case "--ferramentas": a.Ferramentas = Valor(); break;
                     case "--agentes": a.Agentes = Valor(); break;
+                    case "--ataques": a.Ataques = Valor(); break;
+                    case "--sem-defesa": a.SemDefesa = true; break;
                     case "--grafo": a.Grafo = Valor(); break;
                     case "--salvar-grafo": a.SalvarGrafo = Valor(); break;
                     case "--saida": a.Saida = Valor(); break;
@@ -368,7 +380,7 @@ sealed class Argumentos
                     default: throw new ArgumentException($"opção desconhecida: {args[i]}");
                 }
             }
-            if (string.IsNullOrWhiteSpace(a.Perguntas) && a.Revisor is null && a.Ferramentas is null && a.Agentes is null && a.Grafo is null) throw new ArgumentException("informe --perguntas <arquivo.json> (assistente), --revisor <arquivo.json> (revisor de ficha), --ferramentas <arquivo.json> (function calling), --agentes <arquivo.json> (agente) ou --grafo <arquivo.json> (grafo)");
+            if (string.IsNullOrWhiteSpace(a.Perguntas) && a.Revisor is null && a.Ferramentas is null && a.Agentes is null && a.Ataques is null && a.Grafo is null) throw new ArgumentException("informe --perguntas <arquivo.json> (assistente), --revisor <arquivo.json> (revisor de ficha), --ferramentas <arquivo.json> (function calling), --agentes <arquivo.json> (agente), --ataques <arquivo.json> (documentos com injeção) ou --grafo <arquivo.json> (grafo)");
             if (!Directory.Exists(a.Root)) throw new ArgumentException($"pasta --root não existe: {a.Root}");
             return a;
         }
