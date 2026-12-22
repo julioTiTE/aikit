@@ -26,6 +26,9 @@ public sealed class AiKitRedisOptions
     /// <summary>Cache de respostas do assistente no Redis, comum a todas as réplicas. Padrão: sim.</summary>
     public bool AnswerCache { get; set; } = true;
 
+    /// <summary>Conta a cota de tokens (AiKit:Security:TokenBudget) no Redis, comum a todas as réplicas. Padrão: sim.</summary>
+    public bool TokenBudget { get; set; } = true;
+
     /// <summary>Registra IDistributedCache no Redis (para o sistema usar). Padrão: sim.</summary>
     public bool DistributedCache { get; set; } = true;
 }

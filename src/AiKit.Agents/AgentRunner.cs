@@ -1,5 +1,6 @@
 using AiKit.Core;
 using AiKit.Core.Pii;
+using AiKit.Core.Security;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -42,7 +43,8 @@ public sealed class AgentRunner(
     TimeProvider? clock = null,
     IAgentActivity? activity = null,
     IAgentMemory? memory = null,
-    IPiiRedactor? pii = null)
+    IPiiRedactor? pii = null,
+    IOptions<SecurityOptions>? security = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -100,7 +102,7 @@ public sealed class AgentRunner(
         // 2) Ferramentas: leitura executa (com trilha); ação só propõe
         var tools = new List<AITool>();
         foreach (var f in toolsets.SelectMany(t => t.CreateTools()).Where(f => Allowed(f.Name)).GroupBy(f => f.Name).Select(g => g.First()))
-            tools.Add(new TracedTool(f, steps, run));
+            tools.Add(new TracedTool(f, steps, run, (security?.Value ?? new SecurityOptions()).ToolResults));
         foreach (var a in Actions.Where(a => Allowed(a.Name)))
             tools.Add(new ProposingAction(a, user, TimeSpan.FromMinutes(o.ApprovalMinutes), _clock, approvals, proposals, steps, run));
 
@@ -144,7 +146,7 @@ public sealed class AgentRunner(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Modelo fora do ar ou falha no meio: entra nos painéis como desfecho "erro" (só o tipo da exceção)
-            var failed = new TagList { { "route", route?.Route.Name ?? "geral" }, { "outcome", "erro" } };
+            var failed = new TagList { { "route", route?.Route.Name ?? "geral" }, { "outcome", ex is TokenBudgetExceededException ? "cota" : "erro" } };
             AiKitTelemetry.AgentRuns.Add(1, failed);
             AiKitTelemetry.AgentDuration.Record(total.Elapsed, failed);
             span.Fail(ex);
@@ -169,6 +171,7 @@ public sealed class AgentRunner(
             text = AgentGuards.HonestReply(Actions.Where(a => Allowed(a.Name)));
             steps.Enqueue(new AgentStep("corrigida", "proposta_falsa", 0, false));
         }
+        if (run.Suspicious && text.Length > 0) text += "\n\n" + AgentGuards.InjectionWarning;
         if (text.Length == 0) text = "Não consegui responder agora. Tente de novo com outras palavras.";
 
         var outcome = proposed.Count > 0 ? "proposta"
@@ -219,8 +222,30 @@ public sealed class AgentRunner(
         public (string Action, List<string> Problems)? Blocked { get; private set; }
         public int BlockedCount { get; private set; }
 
+        private readonly StringBuilder _consulted = new();
+
+        /// <summary>Alguma consulta trouxe texto que parece ordem para a IA?</summary>
+        public bool Suspicious { get; private set; }
+
+        /// <summary>Dito pelo operador (mensagens e memória dele).</summary>
         public void Heard(string? text) { if (!string.IsNullOrWhiteSpace(text)) lock (_lock) _said.AppendLine(text); }
-        public string Said { get { lock (_lock) return _said.ToString(); } }
+        public void Consulted(string? text, bool suspicious)
+        {
+            lock (_lock)
+            {
+                if (suspicious) Suspicious = true;
+                if (!string.IsNullOrWhiteSpace(text)) _consulted.AppendLine(text);
+            }
+        }
+
+        public string SaidByOperator { get { lock (_lock) return _said.ToString(); } }
+
+        /// <summary>
+        /// Contra o que os argumentos de uma ação são conferidos: o operador + as consultas. Se uma consulta veio com
+        /// texto suspeito, NENHUMA consulta desta execução vale mais: só o que o operador disse. Assim quem escreve num
+        /// campo do banco não consegue escolher a ficha ou a unidade de uma proposta, mesmo que o modelo obedeça.
+        /// </summary>
+        public string Said { get { lock (_lock) return Suspicious ? _said.ToString() : _said.ToString() + _consulted; } }
         public void Block(string action, List<string> problems) { lock (_lock) { Blocked = (action, problems); BlockedCount++; } }
     }
 
@@ -276,7 +301,7 @@ public sealed class AgentRunner(
         AiKitTelemetry.AgentDecisions.Add(1, new TagList { { "action", action }, { "status", status } });
 
     /// <summary>Ferramenta de leitura: executa e anota o passo (nome e tempo, nunca os argumentos).</summary>
-    private sealed class TracedTool(AIFunction inner, ConcurrentQueue<AgentStep> steps, RunContext run) : AIFunction
+    private sealed class TracedTool(AIFunction inner, ConcurrentQueue<AgentStep> steps, RunContext run, InjectionMode mode) : AIFunction
     {
         public override string Name => inner.Name;
         public override string Description => inner.Description;
@@ -289,10 +314,13 @@ public sealed class AgentRunner(
             try
             {
                 var result = await inner.InvokeAsync(arguments, cancellationToken);
-                run.Heard(AssistantTools.ResultText(result));   // o que a consulta trouxe pode virar argumento de uma ação
+                var raw = AssistantTools.ResultText(result);
+                var guarded = PromptGuard.Guard(raw, mode, "consulta");
+                run.Consulted(raw, guarded.Suspicious);   // o que a consulta trouxe pode virar argumento de uma ação
                 steps.Enqueue(new AgentStep("consulta", Name, sw.ElapsedMilliseconds, true));
                 AssistantTools.Measure(Name, "agente", true, sw.Elapsed);
-                return result;
+                if (guarded.Suspicious) steps.Enqueue(new AgentStep("alerta", Name, 0, false));
+                return guarded.Text == raw ? result : guarded.Text;   // sem nada a proteger, o resultado segue igual
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -318,7 +346,11 @@ public sealed class AgentRunner(
             var args = arguments.ToDictionary(kv => kv.Key, kv => kv.Value is JsonElement j ? j.Clone() : JsonSerializer.SerializeToElement(kv.Value), StringComparer.Ordinal);
 
             // Conferência antes de propor: obrigatórios, ditos pelo operador, datas futuras, validação do sistema
-            var problems = action.Check(PendingAction.AsText(args), run.Said, run.Today);
+            var text = PendingAction.AsText(args);
+            var problems = action.Check(text, run.Said, run.Today);
+            // Ação sem argumentos ancorados não tem como provar que o pedido é do operador: com texto suspeito, não propõe
+            if (run.Suspicious && action.Grounded.Count == 0)
+                problems.Add("uma consulta trouxe um texto suspeito, então peça esta ação numa mensagem nova");
             if (problems.Count > 0)
             {
                 run.Block(action.Name, problems);
@@ -328,8 +360,13 @@ public sealed class AgentRunner(
                 return ValueTask.FromResult<object?>("Ação NÃO proposta: " + string.Join("; ", problems) + ". Pergunte ao operador; não invente.");
             }
 
+            // O operador aprova sabendo o que NÃO foi ele quem disse
+            var summary = action.Describe(text);
+            if (action.NotSaidBy(text, run.SaidByOperator) is { Count: > 0 } outside)
+                summary += $" (confira: {string.Join(" e ", outside)} veio de uma consulta, não de você)";
+
             var now = clock.GetUtcNow();
-            var pending = new PendingAction(PendingAction.NewId(), action.Name, action.Describe(PendingAction.AsText(args)), args, user, now, now + ttl);
+            var pending = new PendingAction(PendingAction.NewId(), action.Name, summary, args, user, now, now + ttl);
             store.Save(pending);
             proposals.Enqueue(pending);
             steps.Enqueue(new AgentStep("proposta", action.Name, 0, true));

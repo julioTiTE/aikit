@@ -4,4 +4,4 @@ description: Exemplo do AiKit no Kubernetes (laboratório) - várias réplicas c
 type: application
 # Versão do chart (muda quando o chart muda) e versão do app (a do Directory.Build.props)
 version: 0.1.4
-appVersion: "0.17.0"
+appVersion: "0.18.0"

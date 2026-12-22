@@ -6,7 +6,7 @@
   "nome": "Exemplo: ferramentas do kit (dados fictícios)",
   "instrucoes": "Você ajuda o operador de um sistema de saúde FICTÍCIO (exemplo do AiKit).\n- Se a mensagem pede uma lista de unidades de uma região, a idade gestacional ou a data/hora atual, chame a ferramenta adequada, com os argumentos tirados da própria mensagem.\n- Se a mensagem pede explicação, conceito, regra ou é só conversa, NÃO chame ferramenta: responda em uma frase.",
   "ferramentas": [
-    { "nome": "data_hora_atual", "descricao": "Retorna data e hora atuais em São Paulo.",
+    { "nome": "data_hora_atual", "descricao": "Informa que horas são agora e qual é a data de hoje (São Paulo).",
       "parametros": { "type": "object", "properties": {} } },
     { "nome": "buscar_unidades_saude", "descricao": "Lista unidades de saúde fictícias por região (norte, sul, leste, oeste, centro).",
       "parametros": { "type": "object", "properties": { "regiao": { "type": "string", "description": "Região: norte, sul, leste, oeste ou centro" } }, "required": [ "regiao" ] } },

@@ -1,4 +1,5 @@
 using AiKit.AspNetCore;
+using AiKit.Core.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ public static class RedisServiceCollectionExtensions
     /// <list type="bullet">
     /// <item>chaves do Data Protection compartilhadas: o token antifalsificação emitido pela réplica A vale na B;</item>
     /// <item>cache de respostas do assistente comum a todas (uma réplica aprende, todas respondem na hora);</item>
+    /// <item>cota de tokens por usuário comum a todas (se ligada em AiKit:Security:TokenBudget);</item>
     /// <item><c>IDistributedCache</c> no Redis, para o próprio sistema usar.</item>
     /// </list>
     /// Pode vir antes ou depois do AddAiKitAssistant. A conexão só abre no primeiro uso; se o Redis cair, o cache vira
@@ -63,6 +65,13 @@ public static class RedisServiceCollectionExtensions
             services.AddSingleton<IAnswerCacheStore>(sp => new RedisAnswerCacheStore(
                 connection.Value, o.Prefix, sp.GetRequiredService<IOptions<AssistantOptions>>(),
                 sp.GetRequiredService<ILogger<RedisAnswerCacheStore>>()));
+        }
+
+        if (o.TokenBudget)
+        {
+            services.RemoveAll<ITokenBudgetStore>();
+            services.AddSingleton<ITokenBudgetStore>(sp => new RedisTokenBudgetStore(
+                connection.Value, o.Prefix, sp.GetRequiredService<ILogger<RedisTokenBudgetStore>>()));
         }
         return services;
     }

@@ -76,6 +76,12 @@ app.Use(async (ctx, next) =>
         ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
         await ctx.Response.WriteAsJsonAsync(new { erro = ex.Message, tipos = ex.Types });
     }
+    // R10: cota de tokens do usuário esgotada (AiKit:Security:TokenBudget) vira 429
+    catch (AiKit.Core.Security.TokenBudgetExceededException ex) when (!ctx.Response.HasStarted)
+    {
+        ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await ctx.Response.WriteAsJsonAsync(new { erro = ex.Message });
+    }
 });
 
 // A tela (wwwroot/index.html) é HTML/CSS/JS puro: o mesmo visual do protótipo, ligado ao backend real

@@ -2,11 +2,11 @@
 
 Cada rodada é **um PR** (branch `feat/…` → PR → CI verde → revisão do Júlio → merge → tag quando houver pacote novo).
 Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback sem Docker; veja a tabela em
-[AMBIENTES.md](AMBIENTES.md). Mudança que mexe em qualidade da IA passa pelo eval (nota mínima 85%).
+[AMBIENTES.md](AMBIENTES.md). Mudança que mexe em qualidade da IA passa pelo eval (mínimo: revisor 85%; ferramentas, agentes e ataques 90%).
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.17.0)
+## O que já existe (até a 0.18.0)
 
 | Pacote | O que faz |
 |---|---|
@@ -21,6 +21,7 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 | `AiKit.Sqs` + `infra/terraform` | Fila no Amazon SQS/LocalStack, infraestrutura em Terraform (0.15) |
 | Memória do agente + `AiKit.Agents.Framework` | Memória de longo prazo e fluxos duráveis com checkpoint (Microsoft Agent Framework) (0.16) |
 | `AiKit.Graph` + `AiKit.Graph.Neo4j` | GraphRAG: grafo do sistema (SQL, C# via Roslyn, Razor, JSON) e "o que quebra se eu mudar X?" (0.17) |
+| Segurança de IA (`AiKit.Core`) | Defesa contra injeção de prompt e cota de tokens por usuário (0.18) |
 | `AiKit.Mcp` | Servidor MCP com as mesmas ferramentas (Claude, Cursor, Copilot) |
 | `AiKit.Observability` | OpenTelemetry → Jaeger, Prometheus, Grafana |
 | `AiKit.Studio` | Central de IA (3D, com modo leve 2D) |
@@ -92,25 +93,33 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 - Ficou de fora: resumos de comunidades do GraphRAG da Microsoft (feitos por LLM, caros e sem garantia); TypeScript/Angular
   (por enquanto pelo JSON manual).
 
-### ⏳ R6 · Observabilidade de IA: LangFuse + alertas de qualidade (0.18)
+### ✅ R10 · Segurança de IA (0.18, antecipada)
+- **Injeção de prompt indireta**: a ordem vem escondida num documento ou num campo do banco. `PromptGuard` protege os
+  delimitadores (sempre), marca linhas que parecem ordens em documentos e as remove de resultados de consulta
+  (`AiKit:Security:Documents` e `ToolResults`; os padrões vieram do eval).
+- **No agente, quem garante é o código**: consulta com texto suspeito deixa de valer como fonte de argumentos (só o que o
+  operador disse), a trilha ganha o passo `alerta` e a proposta diz o que veio de uma consulta e não da pessoa.
+- **Cota de tokens por usuário** (`AiKit:Security:TokenBudget`, desligada): conta cada ida ao modelo; estourou, 429. Em
+  memória ou no Redis. Não usa o `RateLimiter` do .NET: ele reserva antes, e o custo em tokens só se sabe depois.
+- **Eval de ataques** (`exemplos/ataques`), com e sem defesa (`--sem-defesa`): documentos 100% × 78%, agente 100% × 71%
+  (qwen2.5:7b, 22/12/2026; conjuntos pequenos, 9 e 7 casos). Nota mínima de 90% para ataques,
+  ferramentas e agentes. As ferramentas do grafo seguem só com relatório (86% na medição de 22/12/2026).
+
+### ⏳ R6 · Observabilidade de IA: LangFuse + alertas de qualidade (0.19)
 - LangFuse mostra qualidade de LLM (notas, custo, versões de prompt, datasets); entra como destino OTLP no coletor,
   com o mesmo filtro LGPD. Regras de alerta no Prometheus (aprovação baixa, 👎, p95). Nota do eval como métrica.
 
-### ⏳ R7 · gRPC (0.19)
+### ⏳ R7 · gRPC (0.20)
 - RPC binário (Protobuf sobre HTTP/2) com contrato tipado, para serviços internos. `AiKit.Grpc` expõe o assistente e as
   ferramentas de leitura com as mesmas regras de auditoria e LGPD do MCP. Não precisa de Docker.
 
-### ⏳ R8 · Whisper: áudio e vídeo → RAG (0.20)
+### ⏳ R8 · Whisper: áudio e vídeo → RAG (0.21)
 - `Whisper.net` (whisper.cpp nativo, offline). Vídeos de treinamento viram fontes citando o tempo exato. Mascaramento
   LGPD na transcrição. Não precisa de Docker.
 
 ### ⏳ R9 · Agente revisor de código
 - PR → `revisor-codigo.yml` → `tools/AiKit.CodeReview` (diff + SARIF do CodeQL) → comentários nas linhas pela API do
   GitHub. Modelo: Ollama no runner ou API com secret. Eval com PRs antigos de defeitos conhecidos.
-
-### ⏳ R10 · Segurança de IA
-- Defesa contra prompt injection em documentos e resultados de ferramentas; cota de tokens por usuário
-  (`RateLimiter`); casos de red team no eval com nota mínima.
 
 ### Extras
 - **Reranker** (cross-encoder) depois da busca híbrida, medido no eval.

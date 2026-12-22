@@ -176,6 +176,10 @@ public static class FactReviewExtensions
         {
             return Results.Json(new { erro = "Servidor de IA ocupado. A revisão tenta de novo na próxima mudança." }, statusCode: 503);
         }
+        catch (AiKit.Core.Security.TokenBudgetExceededException ex)
+        {
+            return Results.Json(new { erro = ex.Message }, statusCode: StatusCodes.Status429TooManyRequests);
+        }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
         {
             log.LogWarning("Revisão {Sheet}: servidor de IA indisponível ({Error})", sheet, ex.GetType().Name);

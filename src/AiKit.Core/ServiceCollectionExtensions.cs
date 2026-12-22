@@ -1,5 +1,6 @@
 using AiKit.Core.Governance;
 using AiKit.Core.Pii;
+using AiKit.Core.Security;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +14,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Registra IChatClient e IEmbeddingGenerator prontos para uso, com o pipeline:
     /// <code>
-    /// seu código → FunctionInvocation (agente/tools) → OpenTelemetry → Auditoria → LGPD → provedor
+    /// seu código → FunctionInvocation (agente/tools) → OpenTelemetry → Auditoria → Cota (opcional) → LGPD → provedor
     /// </code>
     /// Uso: builder.Services.AddAiKit(builder.Configuration);
     /// Depois é só injetar IChatClient em qualquer controller, serviço ou componente Blazor.
@@ -26,6 +27,12 @@ public static class ServiceCollectionExtensions
         var section = configuration.GetSection(AiKitOptions.SectionName);
         services.Configure<AiKitOptions>(section);
         var opts = section.Get<AiKitOptions>() ?? new AiKitOptions();
+
+        // Segurança de IA: injeção de prompt e cota de tokens ("AiKit:Security")
+        var security = configuration.GetSection(SecurityOptions.SectionName);
+        services.Configure<SecurityOptions>(security);
+        var budget = (security.Get<SecurityOptions>() ?? new SecurityOptions()).TokenBudget;
+        services.TryAddSingleton<ITokenBudgetStore, InMemoryTokenBudgetStore>();
 
         services.AddHttpContextAccessor();
         services.TryAddSingleton<IPiiRedactor>(_ => new BrazilianPiiRedactor(opts.Pii));
@@ -43,6 +50,11 @@ public static class ServiceCollectionExtensions
                 inner,
                 sp.GetRequiredService<IAiAuditSink>(),
                 sp.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()))
+            // Abaixo da auditoria: a chamada barrada também fica registrada
+            .Use((inner, sp) => budget.Enabled
+                ? new TokenBudgetChatClient(inner, sp.GetRequiredService<ITokenBudgetStore>(), budget,
+                    sp.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>(), sp.GetService<TimeProvider>())
+                : inner)
             .Use((inner, sp) => new GovernanceChatClient(
                 inner,
                 local,

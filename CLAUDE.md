@@ -5,7 +5,7 @@ revisor de formulário, servidor MCP e avaliação. É público e genérico: **n
 de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema ficam no sistema).
 
 ## Estrutura
-- `src/AiKit.Core`: provedores (Ollama, OpenAI-compatível), LGPD (mascaramento), auditoria, OpenTelemetry.
+- `src/AiKit.Core`: provedores (Ollama, OpenAI-compatível), LGPD (mascaramento), auditoria, OpenTelemetry. `Security/`: injeção de prompt (`PromptGuard`) e cota de tokens por usuário (`TokenBudgetChatClient`, `ITokenBudgetStore`).
 - `src/AiKit.Rag`: busca híbrida (BM25 + vetor, RRF), sincronização incremental, stores (arquivo, pgvector).
 - `src/AiKit.Extract`: extração estruturada genérica ("a IA extrai, o código decide"): `ExtractSchema` (folha JSON),
   `Extractor` (IA + validação/ancoragem) e `Decider` (comparação em C#).
@@ -25,7 +25,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `infra/terraform`: SQS + DLQ, alarme → SNS, IAM de menor privilégio; testado no `terraform.yml` (fmt, validate, tflint, checkov, apply no LocalStack 4.14.0).
 - `deploy/observability`: pilha local (coletor com filtro LGPD, Jaeger, Prometheus, Grafana com painel); testada no `observabilidade.yml`.
 - `src/AiKit.Studio`: painel de administração embutido (`/aikit/studio`): status, assistente e feedback, ferramentas, agentes (trilhas, propostas, taxa de aprovação via `IAgentActivity`), revisor, evals. Tela em `Assets/` (HTML/CSS/JS puro, recurso embutido).
-- `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`), do revisor (`--revisor`), de ferramentas, agentes e do grafo (`--grafo`, sem IA, no CI); exemplos públicos em `exemplos/`.
+- `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`), do revisor (`--revisor`), de ferramentas, agentes, ataques (`--ataques`; ao agente, `--agentes exemplos/ataques/agente.json`) e do grafo (`--grafo`, sem IA, no CI); exemplos públicos em `exemplos/`.
 - `tools/AiKit.Worker`: worker de indexação separado (RabbitMQ + pgvector); sem fila externa, a API é o worker.
 - `tools/AiKit.Gateway`: proxy com chave por sistema na frente do Ollama.
 - `samples/AiKit.Sample.Api/Dockerfile`: imagem multi-stage (construir da raiz), usuário sem privilégios, `/health`.
@@ -37,6 +37,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 ## Regras
 - Toda mudança que afete a qualidade da IA passa pelo eval; não aceite piora de F1/acerto sem justificar.
 - Ferramentas expostas são de leitura; ações que alteram dados só com confirmação humana.
+- Texto de fora (documento, resultado de ferramenta) passa pelo `PromptGuard` antes de ir ao modelo, e nunca conta como dito pelo operador quando é suspeito.
 - Telemetria (spans, métricas): rótulos só com nomes do código (ferramenta, ação, rota, desfecho). Nunca texto, argumento ou usuário.
 - Ferramentas, ações, fichas e unidades do `samples/` são laboratório fictício; cada sistema registra as suas.
 - Nunca registrar argumentos de ferramentas nem perguntas em log (podem ter dado pessoal); auditar só quem, o quê e quanto tempo.

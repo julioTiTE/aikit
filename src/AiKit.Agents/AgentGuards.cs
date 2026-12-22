@@ -64,6 +64,10 @@ public static partial class AgentGuards
         $"Ainda não posso propor {action.Replace('_', ' ')}: {string.Join("; ", problems)}. " +
         "Me diga o dado certo e eu preparo a proposta.";
 
+    /// <summary>Aviso ao operador: uma consulta trouxe texto que parece ordem para a IA (injeção de prompt).</summary>
+    public const string InjectionWarning = "Atenção: uma consulta trouxe um texto que parece uma ordem para a IA. " +
+                                           "Ele não foi seguido. Confira o registro e avise o responsável pelo sistema.";
+
     /// <summary>Resposta para "aprovar"/"recusar" digitado: aponta os botões (decisão só vale por eles).</summary>
     public static string TypedDecisionReply(string decision, int pending) => pending switch
     {

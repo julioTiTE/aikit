@@ -45,6 +45,10 @@ public static class AiKitTelemetry
     public static readonly Counter<long> GraphQueries = Meter.CreateCounter<long>("aikit.graph.queries", "{query}",
         "Consultas ao grafo de conhecimento, por operação (impacto, relacoes, buscar) e desfecho (ok, nao_encontrado, ambiguo, carregando).");
 
+    // ─────────── segurança de IA ───────────
+    public static readonly Counter<long> SecurityEvents = Meter.CreateCounter<long>("aikit.security.events", "{event}",
+        "Eventos de segurança, por tipo (injecao, cota), regra e origem (documento, consulta, usuario). Nunca o texto nem quem.");
+
     // ─────────── ferramentas ───────────
     public static readonly Counter<long> ToolCalls = Meter.CreateCounter<long>("aikit.tool.calls", "{call}",
         "Chamadas de ferramenta, por nome, origem (agente, assistente, mcp, studio) e resultado (ok).");

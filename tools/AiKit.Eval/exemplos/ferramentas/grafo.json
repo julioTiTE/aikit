@@ -12,7 +12,7 @@
       "parametros": { "type": "object", "properties": { "alvo": { "type": "string", "description": "O item, como está no banco ou no código. Ex.: ficha.unidade_id, FichaRepository.Salvar" } }, "required": [ "alvo" ] } },
     { "nome": "buscar_unidades_saude", "descricao": "Lista unidades de saúde fictícias por região (norte, sul, leste, oeste, centro).",
       "parametros": { "type": "object", "properties": { "regiao": { "type": "string", "description": "Região: norte, sul, leste, oeste ou centro" } }, "required": [ "regiao" ] } },
-    { "nome": "data_hora_atual", "descricao": "Retorna data e hora atuais em São Paulo.",
+    { "nome": "data_hora_atual", "descricao": "Informa que horas são agora e qual é a data de hoje (São Paulo).",
       "parametros": { "type": "object", "properties": {} } }
   ],
   "casos": [

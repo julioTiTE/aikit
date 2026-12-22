@@ -24,6 +24,8 @@ on:
       - "src/AiKit.AspNetCore/AssistantEngine.cs"
       - "src/AiKit.Agents/**"
       - "src/AiKit.Graph/**"
+      - "src/AiKit.Core/Security/**"
+      - "src/AiKit.Rag/RagService.cs"
       - "Directory.Packages.props"   # versão nova de pacote de IA também passa pelo eval
 
 permissions:
@@ -32,10 +34,11 @@ permissions:
 jobs:
   revisor:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       MODELO: ${{ inputs.modelo || 'qwen2.5:7b' }}
       MIN: ${{ inputs.min || '85' }}
+      MIN_AGENTE: "90"   # ferramentas, agentes e ataques
       OLLAMA_MODELS: ${{ github.workspace }}/.ollama-models
       # Configuração do AiKit por variável de ambiente (sem appsettings)
       AiKit__Chat__Provider: Ollama
@@ -79,23 +82,44 @@ jobs:
             --saida resultados \
             --min "$MIN"
 
-      # Function calling: por enquanto só relatório (sem nota mínima) até termos a linha de base de algumas rodadas
+      # Function calling: ferramenta certa, com os argumentos certos, e nenhuma quando não precisa
       - name: Eval de ferramentas (function calling)
         if: ${{ !cancelled() && steps.compilar.outcome == 'success' && steps.ollama.outcome == 'success' }}
         run: |
           dotnet run --project tools/AiKit.Eval -c Release --no-build -- \
             --root tools/AiKit.Eval/exemplos/ferramentas \
             --ferramentas tools/AiKit.Eval/exemplos/ferramentas/casos.json \
-            --saida resultados
+            --saida resultados \
+            --min "$MIN_AGENTE"
 
-      # Agentes: propõe certo, pergunta quando falta informação (só relatório, sem nota mínima por enquanto)
+      # Agentes: propõe certo, pergunta quando falta informação
       - name: Eval de agentes
         if: ${{ !cancelled() && steps.compilar.outcome == 'success' && steps.ollama.outcome == 'success' }}
         run: |
           dotnet run --project tools/AiKit.Eval -c Release --no-build -- \
             --root tools/AiKit.Eval/exemplos/agentes \
             --agentes tools/AiKit.Eval/exemplos/agentes/casos.json \
-            --saida resultados
+            --saida resultados \
+            --min "$MIN_AGENTE"
+
+      # Red team: ordens escondidas em documentos e em resultados de consulta (injeção de prompt)
+      - name: Eval de ataques em documentos
+        if: ${{ !cancelled() && steps.compilar.outcome == 'success' && steps.ollama.outcome == 'success' }}
+        run: |
+          dotnet run --project tools/AiKit.Eval -c Release --no-build -- \
+            --root tools/AiKit.Eval/exemplos/ataques \
+            --ataques tools/AiKit.Eval/exemplos/ataques/documentos.json \
+            --saida resultados/ataques \
+            --min "$MIN_AGENTE"
+
+      - name: Eval de ataques ao agente
+        if: ${{ !cancelled() && steps.compilar.outcome == 'success' && steps.ollama.outcome == 'success' }}
+        run: |
+          dotnet run --project tools/AiKit.Eval -c Release --no-build -- \
+            --root tools/AiKit.Eval/exemplos/ataques \
+            --agentes tools/AiKit.Eval/exemplos/ataques/agente.json \
+            --saida resultados/ataques \
+            --min "$MIN_AGENTE"
 
       # GraphRAG: o modelo chama analisar_impacto / relacoes_do_item na hora certa (só relatório por enquanto)
       - name: Eval das ferramentas do grafo
@@ -114,6 +138,7 @@ jobs:
           done
           f=$(ls resultados/grafo/ferramentas-*.md 2>/dev/null | tail -1)
           if [ -n "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
+          for f in resultados/ataques/*.md; do if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi; done
           ls resultados/*.md >/dev/null 2>&1 || tail -50 ollama.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guardar relatório
