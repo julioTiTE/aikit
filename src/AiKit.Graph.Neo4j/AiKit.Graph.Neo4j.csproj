@@ -10,7 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Neo4j.Driver" Version="6.*" />
+    <PackageReference Include="Neo4j.Driver" />
   </ItemGroup>
 
 </Project>

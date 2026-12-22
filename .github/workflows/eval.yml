@@ -24,6 +24,7 @@ on:
       - "src/AiKit.AspNetCore/AssistantEngine.cs"
       - "src/AiKit.Agents/**"
       - "src/AiKit.Graph/**"
+      - "Directory.Packages.props"   # versão nova de pacote de IA também passa pelo eval
 
 permissions:
   contents: read
@@ -50,6 +51,11 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      # Separado do eval de propósito: se falhar aqui, o código não compilou (ex.: pacote); não é a IA que piorou
+      - name: Compilar o avaliador
+        id: compilar
+        run: dotnet build tools/AiKit.Eval -c Release
+
       - name: Cache do modelo
         uses: actions/cache@v4
         with:
@@ -57,6 +63,7 @@ jobs:
           key: ollama-${{ env.MODELO }}
 
       - name: Instalar e subir o Ollama
+        id: ollama
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama || true          # o instalador sobe um serviço; usamos o nosso, com a pasta do cache
@@ -66,7 +73,7 @@ jobs:
 
       - name: Eval do revisor (fichas fictícias)
         run: |
-          dotnet run --project tools/AiKit.Eval -c Release -- \
+          dotnet run --project tools/AiKit.Eval -c Release --no-build -- \
             --root tools/AiKit.Eval/exemplos/revisor \
             --revisor tools/AiKit.Eval/exemplos/revisor/casos.json \
             --saida resultados \
@@ -74,27 +81,27 @@ jobs:
 
       # Function calling: por enquanto só relatório (sem nota mínima) até termos a linha de base de algumas rodadas
       - name: Eval de ferramentas (function calling)
-        if: always()
+        if: ${{ !cancelled() && steps.compilar.outcome == 'success' && steps.ollama.outcome == 'success' }}
         run: |
-          dotnet run --project tools/AiKit.Eval -c Release -- \
+          dotnet run --project tools/AiKit.Eval -c Release --no-build -- \
             --root tools/AiKit.Eval/exemplos/ferramentas \
             --ferramentas tools/AiKit.Eval/exemplos/ferramentas/casos.json \
             --saida resultados
 
       # Agentes: propõe certo, pergunta quando falta informação (só relatório, sem nota mínima por enquanto)
       - name: Eval de agentes
-        if: always()
+        if: ${{ !cancelled() && steps.compilar.outcome == 'success' && steps.ollama.outcome == 'success' }}
         run: |
-          dotnet run --project tools/AiKit.Eval -c Release -- \
+          dotnet run --project tools/AiKit.Eval -c Release --no-build -- \
             --root tools/AiKit.Eval/exemplos/agentes \
             --agentes tools/AiKit.Eval/exemplos/agentes/casos.json \
             --saida resultados
 
       # GraphRAG: o modelo chama analisar_impacto / relacoes_do_item na hora certa (só relatório por enquanto)
       - name: Eval das ferramentas do grafo
-        if: always()
+        if: ${{ !cancelled() && steps.compilar.outcome == 'success' && steps.ollama.outcome == 'success' }}
         run: |
-          dotnet run --project tools/AiKit.Eval -c Release -- \
+          dotnet run --project tools/AiKit.Eval -c Release --no-build -- \
             --root tools/AiKit.Eval/exemplos/ferramentas \
             --ferramentas tools/AiKit.Eval/exemplos/ferramentas/grafo.json \
             --saida resultados/grafo

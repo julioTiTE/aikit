@@ -16,9 +16,10 @@ updates:
     commit-message:
       prefix: "deps"
     groups:
-      # Pacotes da Microsoft que andam juntos (Extensions.AI, Hosting, etc.): um PR só
+      # Pacotes que andam juntos: um PR só. O OllamaSharp entra aqui porque exige uma versão mínima do
+      # Microsoft.Extensions.AI: separados, um sobe sem o outro e a restauração quebra (NU1605)
       microsoft-extensions:
-        patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*"]
+        patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*", "OllamaSharp"]
       testes:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
 

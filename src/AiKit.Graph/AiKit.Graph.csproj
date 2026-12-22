@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <!-- Roslyn: o compilador do C# como biblioteca (árvore de sintaxe + modelo semântico) -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.*" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 
 </Project>

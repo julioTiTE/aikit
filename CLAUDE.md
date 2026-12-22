@@ -43,6 +43,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - Segredos (chaves do MCP/gateway, connection strings) só em variáveis de ambiente ou user-secrets.
 - Comentários e mensagens ao usuário em português do Brasil.
 - Ao mudar pacotes publicados, suba `<Version>` em `Directory.Build.props`.
+- Versão de pacote NuGet só em `Directory.Packages.props`, exata (nunca `5.*`); o `.csproj` traz só o nome. Versão nova entra por PR do Dependabot, com CI verde.
 - Tecnologia nova entra desligada por padrão: ativação por appsettings/variável (e recurso no `aikit.ps1` + profile no compose se precisar de Docker) e fallback que roda sem Docker (modo escritório). Atualize a tabela de `docs/AMBIENTES.md` e o status em `docs/ROTEIRO.md`.
 
 ## Comandos
