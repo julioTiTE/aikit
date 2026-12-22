@@ -1,0 +1,40 @@
+<Project>
+  <!--
+    Versão EXATA de cada pacote NuGet, num lugar só (Central Package Management). Os .csproj dizem só o nome.
+    Por quê: com versão flutuante ("5.*"), em 21/12/2026 a main parou de compilar sem ninguém mexer nela: o OllamaSharp
+    5.5.7 saiu exigindo Microsoft.Extensions.AI 11 (NU1605). Aqui, versão nova só entra por PR do Dependabot, com CI.
+    O NuGet recusa versão flutuante neste arquivo (NU1011) e versão escrita no .csproj (NU1008).
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="AWSSDK.SQS" Version="4.1.100.1" />
+    <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.29.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="11.1.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
+    <PackageVersion Include="Neo4j.Driver" Version="6.5.1" />
+    <PackageVersion Include="Npgsql" Version="9.0.5" />
+    <PackageVersion Include="OllamaSharp" Version="5.5.7" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
+    <PackageVersion Include="RabbitMQ.Client" Version="7.3.1" />
+    <PackageVersion Include="StackExchange.Redis" Version="2.13.26" />
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>

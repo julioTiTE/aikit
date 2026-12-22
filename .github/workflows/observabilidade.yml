@@ -9,6 +9,7 @@ on:
       - "src/AiKit.Observability/**"
       - "src/AiKit.Core/**"
       - "src/AiKit.Agents/**"
+      - "Directory.Packages.props"   # versões dos pacotes
       - ".github/workflows/observabilidade.yml"
   push:
     branches: [main]

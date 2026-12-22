@@ -6,10 +6,10 @@ name: Kubernetes
 
 on:
   pull_request:
-    paths: ["deploy/helm/**", "deploy/kind/**", "src/**", "samples/**", "Directory.Build.props", ".github/workflows/kubernetes.yml"]
+    paths: ["deploy/helm/**", "deploy/kind/**", "src/**", "samples/**", "Directory.Build.props", "Directory.Packages.props", ".github/workflows/kubernetes.yml"]
   push:
     branches: [main]
-    paths: ["deploy/helm/**", "deploy/kind/**", "src/**", "samples/**"]
+    paths: ["deploy/helm/**", "deploy/kind/**", "src/**", "samples/**", "Directory.Packages.props"]
   workflow_dispatch:
 
 permissions:

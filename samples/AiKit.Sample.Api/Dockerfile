@@ -7,7 +7,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 # Primeiro só os projetos: a restauração vira uma camada em cache enquanto os .csproj não mudam
-COPY Directory.Build.props ./
+COPY Directory.Build.props Directory.Packages.props ./
 COPY src/AiKit.Core/AiKit.Core.csproj src/AiKit.Core/
 COPY src/AiKit.Rag/AiKit.Rag.csproj src/AiKit.Rag/
 COPY src/AiKit.Extract/AiKit.Extract.csproj src/AiKit.Extract/
