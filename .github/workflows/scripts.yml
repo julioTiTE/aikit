@@ -16,7 +16,7 @@ jobs:
   windows-powershell:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Analisar a sintaxe (PowerShell 5.1)
         shell: powershell
         run: |
@@ -44,7 +44,7 @@ jobs:
   compose:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validar o docker-compose.yml (sem profile e com todos)
         run: |
           docker compose config -q
