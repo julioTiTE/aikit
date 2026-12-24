@@ -30,15 +30,15 @@ processors:
       spanevent:
         - 'IsMatch(name, "^gen_ai\\.")'   # eventos com o texto das mensagens (versões antigas da convenção)
 
-  batch: {}
-
 exporters:
-  otlp/jaeger:
+  otlp_grpc/jaeger:
     endpoint: jaeger:4317
     tls: { insecure: true }
+    sending_queue:
+      batch: { flush_timeout: 1s }   # junta os spans no envio (o processador "batch" foi aposentado na 0.167)
   prometheus:
     endpoint: 0.0.0.0:8889
-    resource_to_telemetry_conversion: { enabled: true }   # service_name etc. viram rótulos (filtro por sistema no Grafana)
+    resource_constant_labels: { included: ["*"] }   # service_name etc. viram rótulos (filtro por sistema no Grafana)
 
 extensions:
   health_check: { endpoint: 0.0.0.0:13133 }
@@ -48,9 +48,9 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, attributes/lgpd, filter/lgpd, batch]
-      exporters: [otlp/jaeger]
+      processors: [memory_limiter, attributes/lgpd, filter/lgpd]
+      exporters: [otlp_grpc/jaeger]
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter]
       exporters: [prometheus]
