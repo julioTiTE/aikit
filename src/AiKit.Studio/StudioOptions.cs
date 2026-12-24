@@ -16,7 +16,10 @@ public sealed class StudioOptions
     /// </summary>
     public string? Policy { get; set; }
 
-    /// <summary>Pasta com os relatórios .json do AiKit.Eval (relativa à raiz do sistema). Vazio: aba Evals sem dados.</summary>
+    /// <summary>
+    /// Pasta com os relatórios .json do AiKit.Eval (relativa à raiz do sistema); mais de uma, separe com ";".
+    /// Alimenta a aba Evals e a métrica <c>aikit.eval.score</c> (alertas). Vazio: sem dados.
+    /// </summary>
     public string? EvalResultsFolder { get; set; }
 
     /// <summary>Nome do sistema mostrado no topo do painel.</summary>

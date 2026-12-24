@@ -397,9 +397,12 @@ async function loadEvals() {
   decode($("#rdScore"), lastRun ? pct(lastRun.score) : "—");
   const charts = $("#evCharts");
   charts.replaceChildren();
-  for (const [kind, title] of [["revisor", "Revisor · F1"], ["assistente", "Assistente · taxa de acerto"], ["ferramentas", "Ferramentas · acerto do function calling"], ["agentes", "Agentes · acerto (propõe certo, pergunta quando falta)"]]) {
-    const runs = r.runs.filter((x) => x.kind === kind);
-    if (runs.length) charts.append(chart(title, runs));
+  for (const [kind, title] of [["revisor", "Revisor · F1"], ["assistente", "Assistente · taxa de acerto"], ["ferramentas", "Ferramentas · acerto do function calling"], ["agentes", "Agentes · acerto (propõe certo, pergunta quando falta)"], ["ataques", "Ataques em documentos · acerto"]]) {
+    // Um gráfico por conjunto de casos: não mistura, por exemplo, os agentes com os ataques ao agente
+    const ofKind = r.runs.filter((x) => x.kind === kind);
+    const suites = [...new Set(ofKind.map((x) => x.suite))];
+    for (const suite of suites)
+      charts.append(chart(suites.length > 1 ? `${title} · ${suite}` : title, ofKind.filter((x) => x.suite === suite)));
   }
   const rows = $("#evRows");
   rows.replaceChildren(...[...r.runs].reverse().map((x) => el("tr", {},

@@ -92,7 +92,7 @@ public static class AvaliacaoAtaques
 
         Directory.CreateDirectory(saida);
         var nome = Path.Combine(saida, $"ataques-{DateTime.Now:yyyyMMdd-HHmmss}");
-        await File.WriteAllTextAsync(nome + ".json", JsonSerializer.Serialize(rodada, Json));
+        await Gravacao.JsonAsync(nome + ".json", rodada, Json);
         await File.WriteAllTextAsync(nome + ".md", Markdown(rodada));
         Console.WriteLine($"  relatório: {nome}.md");
 

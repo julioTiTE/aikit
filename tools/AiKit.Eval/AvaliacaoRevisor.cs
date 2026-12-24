@@ -198,7 +198,7 @@ public static class AvaliacaoRevisor
         }
 
         var nome = $"revisor-{rodada.Data:yyyyMMdd-HHmmss}";
-        await File.WriteAllTextAsync(Path.Combine(saida, nome + ".json"), JsonSerializer.Serialize(rodada, Escrita));
+        await Gravacao.JsonAsync(Path.Combine(saida, nome + ".json"), rodada, Escrita);
         await File.WriteAllTextAsync(Path.Combine(saida, nome + ".md"), Markdown(rodada, anterior));
 
         Console.WriteLine();

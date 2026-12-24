@@ -146,7 +146,7 @@ public static class AvaliacaoFerramentas
 
         Directory.CreateDirectory(saida);
         var nome = $"ferramentas-{DateTime.Now:yyyyMMdd-HHmmss}";
-        await File.WriteAllTextAsync(Path.Combine(saida, nome + ".json"), JsonSerializer.Serialize(rodada, Escrita));
+        await Gravacao.JsonAsync(Path.Combine(saida, nome + ".json"), rodada, Escrita);
         await File.WriteAllTextAsync(Path.Combine(saida, nome + ".md"), Markdown(rodada));
         Console.WriteLine($"  relatório: {Path.Combine(saida, nome)}.md");
 

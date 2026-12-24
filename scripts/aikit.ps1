@@ -67,9 +67,23 @@ $catalogo = [ordered]@{
         Nome      = "Observabilidade (OpenTelemetry → Jaeger, Prometheus, Grafana)"
         Fallback  = "sem telemetria (o kit funciona igual)"
         Subir     = { & docker compose -f $obs up -d }
-        Parar     = { & docker compose -f $obs down }
+        Parar     = { & docker compose -f $obs --profile "*" down }   # "*": inclui o LangFuse
         Variaveis = @{ "AiKit__Observability__Enabled" = "true" }
         Links     = @("Grafana:      http://localhost:3000", "Jaeger:       http://localhost:16686", "Prometheus:   http://localhost:9090")
+    }
+    langfuse = @{
+        Nome      = "LangFuse (os traces vistos como uso de LLM: modelo, tokens, tempo); pede uns 4 GB de memória"
+        Fallback  = "só OpenTelemetry (Jaeger, Prometheus, Grafana)"
+        Requer    = @("obs")   # quem envia é o coletor, depois do filtro LGPD; o sistema não muda
+        Liga      = "exportador no coletor (deploy\observability\langfuse.env)"
+        Subir     = {
+            & docker compose -f $obs --env-file (Join-Path $raiz "deploy\observability\langfuse.env") up -d --wait --wait-timeout 300
+            if ($LASTEXITCODE -ne 0) { Aviso "O LangFuse não ficou pronto a tempo (a primeira vez baixa e cria tudo); veja: docker compose -f deploy\observability\docker-compose.yml --profile langfuse logs" }
+        }
+        Parar     = { }        # cai junto com o "obs"
+        Variaveis = @{}
+        # Laboratório: usuário criado na primeira subida, porta só em 127.0.0.1
+        Links     = @("LangFuse:     http://localhost:3001 (aikit@exemplo.com / aikit-laboratorio)")
     }
     banco = @{
         Nome      = "PostgreSQL (estado compartilhado dos agentes: propostas e atividade)"
@@ -173,10 +187,10 @@ if ($Recursos) {
     foreach ($k in $catalogo.Keys) {
         $r = $catalogo[$k]
         $marca = if ($padrao -contains $k) { " (padrão)" } else { "" }
-        Write-Host ("  {0,-8}{1}{2}" -f $k, $r.Nome, $marca)
-        Write-Host ("  {0,-8}liga: {1}" -f "", (($r.Variaveis.Keys | Sort-Object) -join ", ")) -ForegroundColor DarkGray
-        if ($r.Requer) { Write-Host ("  {0,-8}precisa de: {1}" -f "", ($r.Requer -join ", ")) -ForegroundColor DarkGray }
-        Write-Host ("  {0,-8}sem Docker: {1}" -f "", $r.Fallback) -ForegroundColor DarkGray
+        Write-Host ("  {0,-10}{1}{2}" -f $k, $r.Nome, $marca)
+        Write-Host ("  {0,-10}liga: {1}" -f "", $(if ($r.Liga) { $r.Liga } else { ($r.Variaveis.Keys | Sort-Object) -join ", " })) -ForegroundColor DarkGray
+        if ($r.Requer) { Write-Host ("  {0,-10}precisa de: {1}" -f "", ($r.Requer -join ", ")) -ForegroundColor DarkGray }
+        Write-Host ("  {0,-10}sem Docker: {1}" -f "", $r.Fallback) -ForegroundColor DarkGray
     }
     Write-Host ""
     Write-Host "  Uso: -Com obs,banco  |  -Com nenhum  |  -SemDocker. Detalhes: docs\AMBIENTES.md"
@@ -284,7 +298,7 @@ $ligados = @()
 foreach ($k in $catalogo.Keys) {
     $r = $catalogo[$k]
     if ($ativos -contains $k) {
-        Ok ("{0,-6} ligado: {1}" -f $k, $r.Nome)
+        Ok ("{0,-9} ligado: {1}" -f $k, $r.Nome)
         if (-not $SoVerificar) {
             $script:falhou = $false
             & $r.Subir
@@ -298,7 +312,7 @@ foreach ($k in $catalogo.Keys) {
         }
         $ligados += $k
     } else {
-        Write-Host ("  [-]  {0,-6} desligado: {1}" -f $k, $r.Fallback) -ForegroundColor DarkGray
+        Write-Host ("  [-]  {0,-9} desligado: {1}" -f $k, $r.Fallback) -ForegroundColor DarkGray
     }
 }
 

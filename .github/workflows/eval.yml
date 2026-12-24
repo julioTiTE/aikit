@@ -38,7 +38,7 @@ jobs:
     env:
       MODELO: ${{ inputs.modelo || 'qwen2.5:7b' }}
       MIN: ${{ inputs.min || '85' }}
-      MIN_AGENTE: "90"   # ferramentas, agentes e ataques
+      MIN_AGENTE: "90"   # ferramentas, agentes e ataques (mínimos repetidos nos alertas: deploy/observability/alertas.yml)
       OLLAMA_MODELS: ${{ github.workspace }}/.ollama-models
       # Configuração do AiKit por variável de ambiente (sem appsettings)
       AiKit__Chat__Provider: Ollama

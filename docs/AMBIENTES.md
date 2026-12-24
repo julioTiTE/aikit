@@ -121,7 +121,8 @@ Toda tecnologia nova entra **desligada por padrão**. Para ligar há sempre dois
 | GraphRAG: grafo do sistema (`AiKit.Graph`) | — (não precisa de Docker) | `AiKit:Graph:Enabled` + `Sources` (`Store`: `Memoria`/`Arquivo`) | grafo em memória (montado dos fontes) ou arquivo JSON | ✅ R5 |
 | Neo4j (`AiKit.Graph.Neo4j`) | `grafo` | `AiKit:Graph:Neo4j:Uri` (+ `User`, `Password`) | grafo em memória ou arquivo JSON | ✅ R5 |
 | Cota de tokens por usuário | — (não precisa de Docker) | `AiKit:Security:TokenBudget:Enabled` + `MaxTokens`, `WindowMinutes` | contagem em memória; com Redis, comum às réplicas | ✅ R10 |
-| LangFuse | `langfuse` | exportador no coletor OTLP | só OpenTelemetry | R6 |
+| LangFuse (traces vistos como uso de LLM) | `langfuse` (liga `obs` junto) | exportador no coletor (`deploy/observability/langfuse.env`); o sistema não muda | só OpenTelemetry | ✅ R6 |
+| Alertas de qualidade (nota do eval, aprovação, 👎, p95) | `obs` | `AiKit:Studio:EvalResultsFolder` + `Observability:Enabled` | aba Evals do Studio e nota mínima no CI | ✅ R6 |
 | gRPC | — | `AiKit:Grpc:Enabled = true` | (não precisa de Docker) | R7 |
 | Whisper (áudio e vídeo → RAG) | — | `AiKit:Rag:Whisper:ModelPath` | (não precisa de Docker) | R8 |
 

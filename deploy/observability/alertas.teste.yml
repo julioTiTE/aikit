@@ -1,0 +1,57 @@
+# Testes das regras de alertas.yml:  promtool test rules alertas.teste.yml   (rodam no observabilidade.yml)
+rule_files: [alertas.yml]
+evaluation_interval: 1m
+tests:
+  - name: notas abaixo do mínimo disparam
+    interval: 1m
+    input_series:
+      - { series: 'aikit_eval_score{service_name="s",kind="revisor",suite="revisor/casos"}', values: '0.84x10' }
+      - { series: 'aikit_eval_score{service_name="s",kind="agentes",suite="ataques/agente"}', values: '0.89x10' }
+      - { series: 'aikit_eval_score{service_name="s",kind="ferramentas",suite="ferramentas/casos"}', values: '1x10' }
+      - { series: 'aikit_eval_score{service_name="s",kind="ferramentas",suite="ferramentas/grafo"}', values: '0.86x10' }   # só relatório
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: AiKitRevisorF1Baixo
+        exp_alerts:
+          - exp_labels: { severity: critico, service_name: s, suite: revisor/casos }
+            exp_annotations:
+              summary: "F1 do revisor em 84% (mínimo 85%) em s"
+              description: "A última rodada de revisor/casos ficou abaixo do mínimo. Compare com a anterior na aba Evals do Studio."
+      - eval_time: 5m
+        alertname: AiKitNotaDoEvalBaixa
+        exp_alerts:
+          - exp_labels: { severity: critico, service_name: s, kind: agentes, suite: ataques/agente }
+            exp_annotations:
+              summary: "Eval de agentes em 89% (mínimo 90%) em s"
+              description: "A última rodada de ataques/agente ficou abaixo do mínimo. Compare com a anterior na aba Evals do Studio."
+
+  - name: notas no mínimo exato não disparam
+    interval: 1m
+    input_series:
+      - { series: 'aikit_eval_score{service_name="s",kind="revisor",suite="revisor/casos"}', values: '0.85x10' }
+      - { series: 'aikit_eval_score{service_name="s",kind="ataques",suite="ataques/documentos"}', values: '0.9x10' }
+    alert_rule_test:
+      - { eval_time: 5m, alertname: AiKitRevisorF1Baixo, exp_alerts: [] }
+      - { eval_time: 5m, alertname: AiKitNotaDoEvalBaixa, exp_alerts: [] }
+
+  - name: uso ruim dispara, e pouco volume não
+    interval: 1m
+    input_series:
+      - { series: 'aikit_agent_decisions_total{service_name="s",status="aprovada"}', values: '0+1x60' }
+      - { series: 'aikit_agent_decisions_total{service_name="s",status="recusada"}', values: '0+1x60' }
+      - { series: 'aikit_assistant_feedback_total{service_name="s",helpful="true"}', values: '0+1x60' }
+      - { series: 'aikit_assistant_feedback_total{service_name="s",helpful="false"}', values: '0+1x60' }
+      - { series: 'gen_ai_client_operation_duration_seconds_bucket{service_name="s",gen_ai_operation_name="chat",le="60"}', values: '0x60' }
+      - { series: 'gen_ai_client_operation_duration_seconds_bucket{service_name="s",gen_ai_operation_name="chat",le="120"}', values: '0+1x60' }
+      - { series: 'gen_ai_client_operation_duration_seconds_bucket{service_name="s",gen_ai_operation_name="chat",le="+Inf"}', values: '0+1x60' }
+      - { series: 'gen_ai_client_operation_duration_seconds_count{service_name="s",gen_ai_operation_name="chat"}', values: '0+1x60' }
+      # outro sistema, com um voto ruim e uma recusa só
+      - { series: 'aikit_agent_decisions_total{service_name="pouco",status="recusada"}', values: '0 1x59' }
+      - { series: 'aikit_assistant_feedback_total{service_name="pouco",helpful="false"}', values: '0 1x59' }
+    promql_expr_test:
+      - expr: count by (alertname, service_name) (ALERTS{alertstate="firing"})
+        eval_time: 60m
+        exp_samples:
+          - { labels: '{alertname="AiKitAprovacaoBaixa",service_name="s"}', value: 1 }
+          - { labels: '{alertname="AiKitFeedbackNegativo",service_name="s"}', value: 1 }
+          - { labels: '{alertname="AiKitModeloLento",service_name="s"}', value: 1 }

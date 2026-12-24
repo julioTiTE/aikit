@@ -629,6 +629,31 @@ dotnet run --project samples/AiKit.Sample.Api --launch-profile observabilidade
 Grafana em `http://localhost:3000` (abre direto no painel), Jaeger em `http://localhost:16686`, Prometheus em `http://localhost:9090`.
 O workflow `observabilidade.yml` sobe a pilha no CI e confere que traces e métricas chegam de ponta a ponta.
 
+**LangFuse (opcional):** o Jaeger mostra o caminho de um pedido; o LangFuse mostra os mesmos traces como uso de LLM (modelo,
+tokens, tempo por chamada). O sistema não muda: quem envia é o coletor, **depois do filtro LGPD**. Por isso entrada e
+saída aparecem vazias na tela, de propósito.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\aikit.ps1 -Com langfuse     # liga o "obs" junto; pede uns 4 GB de memória
+# ou, só a pilha:  cd deploy\observability; docker compose --env-file langfuse.env up -d
+```
+Tela em `http://localhost:3001` (`aikit@exemplo.com` / `aikit-laboratorio`, senha de laboratório). Sem Docker, fica só o OpenTelemetry.
+Para outro LangFuse, defina `LANGFUSE_OTLP_ENDPOINT`, `LANGFUSE_PUBLIC_KEY` e `LANGFUSE_SECRET_KEY` (veja `langfuse.env`).
+
+**Alertas de qualidade** (`deploy/observability/alertas.yml`; vistos em `http://localhost:9090/alerts` e no Grafana, linha "Qualidade da IA"):
+
+| Alerta | Dispara quando |
+|---|---|
+| `AiKitRevisorF1Baixo` | F1 do revisor abaixo de 85% |
+| `AiKitNotaDoEvalBaixa` | ferramentas, agentes ou ataques abaixo de 90% |
+| `AiKitAprovacaoBaixa` | menos de 70% das propostas aprovadas em 24 h (com 10 ou mais decisões) |
+| `AiKitFeedbackNegativo` | mais de 30% de 👎 em 24 h (com 10 ou mais votos) |
+| `AiKitModeloLento` | p95 do modelo acima de 60 s |
+
+- A nota vem do `AiKit.Eval`: o sistema publica a última de cada conjunto (`aikit.eval.score`), lida de
+  `AiKit:Studio:EvalResultsFolder` (mais de uma pasta: separe com `;`). Rodada de teste (`--modelo`, `--so`, `--sem-defesa`…) não conta.
+- As notas do CI ficam no GitHub (lá, quem avisa é o workflow que falha). Para vê-las aqui, baixe o relatório da execução para essa pasta.
+- O alerta aparece na tela. Para receber por e-mail ou Teams, ligue um Alertmanager ao Prometheus.
+
 ## 4.8 Várias instâncias: estado compartilhado (`AiKit.Agents.Postgres`) e imagem Docker
 
 Com uma instância só, propostas e atividade em memória bastam. Com duas ou mais (balanceador, Kubernetes), não:
@@ -785,7 +810,7 @@ LocalStack, aplica o Terraform e liga a API e o worker no SQS. Veja [docs/AMBIEN
 | 4 | **MONITORA SINASC** | Agente que explica inconsistências das DNVs (regras C# como tools + texto do LLM) | Core + tools | Médio |
 | 5 | **SIVA/SH0882** | Servidor **MCP** em C# expondo consultas SIGA (somente leitura) para agentes | Core + MCP | Médio |
 
-Próximas evoluções do kit (Kubernetes, Redis, filas, Terraform, memória de longo prazo, GraphRAG, LangFuse, gRPC,
+Próximas evoluções do kit (Kubernetes, Redis, filas, Terraform, memória de longo prazo, GraphRAG, gRPC,
 Whisper, revisor de código, segurança de IA): veja [docs/ROTEIRO.md](docs/ROTEIRO.md).
 
 ---

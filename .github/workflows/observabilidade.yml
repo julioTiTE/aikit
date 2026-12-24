@@ -1,5 +1,6 @@
 # Observabilidade de ponta a ponta: sobe a pilha (coletor, Jaeger, Prometheus, Grafana), roda o exemplo com
 # telemetria ligada, gera tráfego (com o modelo fora do ar, de propósito) e confere que traces e métricas chegaram.
+# Confere também que uma nota ruim do eval dispara o alerta e, num job à parte, que o LangFuse recebe os traces sem conteúdo.
 name: Observabilidade
 
 on:
@@ -9,6 +10,7 @@ on:
       - "src/AiKit.Observability/**"
       - "src/AiKit.Core/**"
       - "src/AiKit.Agents/**"
+      - "src/AiKit.Studio/*.cs"      # nota do eval como métrica
       - "Directory.Packages.props"   # versões dos pacotes
       - ".github/workflows/observabilidade.yml"
   push:
@@ -37,6 +39,8 @@ jobs:
           # Sempre com as imagens do docker-compose.yml: num PR do Dependabot, quem valida é a versão NOVA
           docker compose run --rm --no-deps otel-collector validate --config=/etc/otelcol/config.yaml
           docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
+          docker compose run --rm --no-deps --entrypoint promtool -v "$PWD:/regras:ro" prometheus test rules /regras/alertas.teste.yml
+          docker compose --env-file langfuse.env run --rm --no-deps otel-collector validate --config=/etc/otelcol/config.yaml --config=/etc/otelcol/extra.yaml
           python3 -c "import json; json.load(open('grafana/dashboards/aikit.json'))"
 
       - name: Subir a pilha
@@ -50,7 +54,10 @@ jobs:
       - name: Rodar o exemplo com telemetria
         run: |
           dotnet build samples/AiKit.Sample.Api -c Release
-          AiKit__Observability__Enabled=true ASPNETCORE_ENVIRONMENT=Escritorio ASPNETCORE_URLS=http://localhost:5280 \
+          # Uma rodada fictícia do eval, com F1 abaixo do mínimo: tem que virar métrica e alerta
+          mkdir -p notas
+          echo '{"data":"2026-12-24T10:00:00-03:00","f1":0.5,"suite":"revisor/casos"}' > notas/revisor-20261224-100000.json
+          AiKit__Studio__EvalResultsFolder="$PWD/notas" AiKit__Observability__Enabled=true ASPNETCORE_ENVIRONMENT=Escritorio ASPNETCORE_URLS=http://localhost:5280 \
             nohup dotnet run --project samples/AiKit.Sample.Api -c Release --no-build --no-launch-profile > app.log 2>&1 &
           curl -sf --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:5280/
 
@@ -79,6 +86,14 @@ jobs:
             --data-urlencode "query.start_time_min=$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)" \
             --data-urlencode "query.start_time_max=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | jq -e '.result.resourceSpans | length > 0'
 
+      - name: Conferir o alerta de qualidade (nota do eval abaixo do mínimo)
+        run: |
+          for i in $(seq 1 30); do
+            estado=$(curl -sf http://localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname == "AiKitRevisorF1Baixo") | .state')
+            echo "AiKitRevisorF1Baixo: ${estado:-ainda não}"; [ "$estado" = "firing" ] && exit 0; sleep 5
+          done
+          exit 1
+
       - name: Conferir Grafana (painel e fontes de dados)
         run: |
           curl -sf http://localhost:3000/api/health
@@ -93,3 +108,50 @@ jobs:
         run: |
           cat app.log || true
           (cd deploy/observability && docker compose ps && docker compose logs --tail 80)
+
+  # LangFuse (opcional): sobe o profile inteiro e manda um trace COM conteúdo proibido. O trace tem que chegar, sem o conteúdo.
+  langfuse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: deploy/observability
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Subir a pilha com o LangFuse
+        run: docker compose --env-file langfuse.env up -d --wait --wait-timeout 400
+
+      - name: Mandar um trace pelo coletor
+        run: |
+          agora=$(date +%s)
+          jq -n --arg i "${agora}000000000" --arg f "${agora}500000000" '
+            def a(k; v): {key: k, value: {stringValue: v}};
+            {resourceSpans: [{resource: {attributes: [a("service.name"; "aikit-ci")]}, scopeSpans: [{scope: {name: "AiKit"}, spans: [{
+              traceId: "0123456789abcdef0123456789abcdef", spanId: "0123456789abcdef", name: "chat qwen2.5:7b", kind: 3,
+              startTimeUnixNano: $i, endTimeUnixNano: $f,
+              attributes: [a("gen_ai.operation.name"; "chat"), a("gen_ai.request.model"; "qwen2.5:7b"),
+                {key: "gen_ai.usage.input_tokens", value: {intValue: "120"}}, {key: "gen_ai.usage.output_tokens", value: {intValue: "30"}},
+                a("gen_ai.input.messages"; "CONTEUDO-PROIBIDO"), a("gen_ai.output.messages"; "CONTEUDO-PROIBIDO"), a("enduser.id"; "CONTEUDO-PROIBIDO")],
+              events: [{name: "gen_ai.user.message", timeUnixNano: $i, attributes: [a("content"; "CONTEUDO-PROIBIDO")]}]}]}]}]}' > trace.json
+          curl -sf -H "Content-Type: application/json" -d @trace.json http://localhost:4318/v1/traces
+
+      - name: Conferir no LangFuse (chegou, com modelo e tokens, sem o conteúdo)
+        run: |
+          for i in $(seq 1 30); do
+            curl -s -u "pk-lf-aikit-laboratorio:sk-lf-aikit-laboratorio" \
+              "http://localhost:3001/api/public/v2/observations?traceId=0123456789abcdef0123456789abcdef" > obs.json || true
+            if jq -e '.data | length > 0' obs.json > /dev/null 2>&1; then
+              jq . obs.json
+              grep -q "qwen2.5:7b" obs.json
+              if grep -q "CONTEUDO-PROIBIDO" obs.json; then echo "O filtro LGPD deixou passar conteúdo"; exit 1; fi
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "O trace não chegou ao LangFuse"; cat obs.json; exit 1
+
+      - name: Logs (se falhar)
+        if: failure()
+        run: docker compose --env-file langfuse.env ps; docker compose --env-file langfuse.env logs --tail 80

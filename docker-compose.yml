@@ -7,7 +7,7 @@
 # O jeito fácil é o script, que liga o profile e as variáveis de ambiente juntos:
 #   powershell -ExecutionPolicy Bypass -File scripts\aikit.ps1 -Com banco,obs
 #
-# Profiles: ollama, redis, fila, aws, grafo. Próximas rodadas acrescentam outros aqui (langfuse…); veja docs/ROTEIRO.md.
+# Profiles: ollama, redis, fila, aws, grafo. O LangFuse fica em deploy/observability (junto do coletor que o alimenta).
 # Senhas abaixo são de LABORATÓRIO (banco descartável, porta só em 127.0.0.1). Nunca use em servidor.
 services:
   postgres:
