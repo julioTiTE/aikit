@@ -27,6 +27,7 @@
     <ProjectReference Include="..\..\src\AiKit.Sqs\AiKit.Sqs.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Graph\AiKit.Graph.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Graph.Neo4j\AiKit.Graph.Neo4j.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Grpc\AiKit.Grpc.csproj" />
   </ItemGroup>
 
   <ItemGroup>

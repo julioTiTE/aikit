@@ -5,6 +5,7 @@ using AiKit.Agents;
 using AiKit.Agents.Framework;
 using AiKit.Graph;
 using AiKit.Graph.Neo4j;
+using AiKit.Grpc;
 using AiKit.AspNetCore;
 using AiKit.Mcp;
 using AiKit.Observability;
@@ -33,6 +34,10 @@ else if (!string.IsNullOrWhiteSpace(builder.Configuration["AiKit:Ingest:RabbitMQ
 // Ferramentas do kit (dados fictícios) registradas UMA vez: servem ao agente da tela e ao servidor MCP
 builder.Services.AddAiKitAssistantTools(SampleTools.All.OfType<AIFunction>(), "unidade", "unidades", "gestacional", "hora");
 builder.Services.AddAiKitMcp(builder.Configuration);
+// R7: o assistente e as mesmas ferramentas por gRPC, para serviços internos. Só liga com AiKit:Grpc:Enabled (perfil "grpc");
+// a porta 5281 é só dele. O AddAiKitAssistant registra o motor; o painel da tela continua desligado neste exemplo.
+builder.Services.AddAiKitAssistant(builder.Configuration);
+builder.Services.AddAiKitGrpc(builder.Configuration);
 builder.Services.AddAiKitStudio(builder.Configuration);   // painel em /aikit/studio
 builder.Services.AddAiKitReview(builder.Configuration);   // revisão em segundo plano (folhas em AiKit:Review:Sheets)
 // Agentes: consultas (as mesmas ferramentas) + ações que só executam com aprovação + roteador semântico (AiKit:Agents:Routes)
@@ -88,6 +93,7 @@ app.Use(async (ctx, next) =>
 // ─────────────────────── MCP: as ferramentas para Claude, Copilot, Cursor ───────────────────────
 app.MapHealthChecks("/health");
 app.MapAiKitMcp();
+app.MapAiKitGrpc();     // nada muda com AiKit:Grpc:Enabled = false (padrão)
 app.MapAiKitStudio();
 app.MapAiKitReview();   // /aikit/revisor: review.js, config e POST /{folha} (exemplo em wwwroot/revisor.html)
 app.MapAiKitAgents();   // /aikit/agente: run, pending, approve/{id}, reject/{id}, memoria (exemplo em wwwroot/agente.html)

@@ -94,6 +94,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v4   # para o cliente gRPC de exemplo
+        with:
+          dotnet-version: "10.0.x"
       - name: Construir a imagem do exemplo
         run: docker build -f samples/AiKit.Sample.Api/Dockerfile -t aikit-exemplo:ci .
       - name: Subir e conferir /health
@@ -101,6 +104,23 @@ jobs:
           docker run -d --name aikit -p 8080:8080 -e AiKit__Chat__Endpoint=http://127.0.0.1:1 -e AiKit__Embeddings__Endpoint=http://127.0.0.1:1 aikit-exemplo:ci
           curl -sf --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8080/health
           test "$(docker exec aikit id -u)" != "0"   # não roda como root
+      # gRPC (R7) pela rede do container: com chave responde, sem chave recusa, e a porta 8080 continua de pé
+      - name: gRPC no container
+        run: |
+          chave="ci-$(openssl rand -hex 24)"   # descartável, só desta execução
+          docker run -d --name aikit-grpc -p 8081:8080 -p 5281:5281 \
+            -e AiKit__Grpc__Enabled=true -e AiKit__Grpc__Host=0.0.0.0 -e AiKit__Grpc__Keys__ci="$chave" \
+            -e AiKit__Chat__Endpoint=http://127.0.0.1:1 -e AiKit__Embeddings__Endpoint=http://127.0.0.1:1 aikit-exemplo:ci
+          curl -sf --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8081/health
+          dotnet build samples/AiKit.Sample.GrpcClient -c Release
+          cliente="dotnet run --project samples/AiKit.Sample.GrpcClient -c Release --no-build --"
+          AIKIT_GRPC_KEY="$chave" $cliente | tee ferramentas.txt
+          grep -q buscar_unidades_saude ferramentas.txt
+          AIKIT_GRPC_KEY="$chave" $cliente ferramenta buscar_unidades_saude '{"regiao":"norte"}' | grep "UBS Exemplo"
+          if $cliente 2> erro.txt; then echo "::error::respondeu sem chave"; exit 1; fi
+          grep Unauthenticated erro.txt
       - name: Logs (se falhar)
         if: failure()
-        run: docker logs aikit || true
+        run: |
+          docker logs aikit || true
+          docker logs aikit-grpc || true

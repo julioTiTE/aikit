@@ -35,9 +35,12 @@ public sealed class AssistantGate(IOptions<AssistantOptions> options) : AiKit.Ex
     private readonly ConcurrentDictionary<string, Queue<DateTime>> _recent = new();
 
     /// <summary>Conta a pergunta do usuário. false = passou do limite do minuto.</summary>
-    public bool TryCount(string user)
+    public bool TryCount(string user) => TryCount(user, options.Value.PerUserPerMinute);
+
+    /// <summary>Igual, com outro limite por minuto (ex.: gRPC, em que "user" é um sistema inteiro).</summary>
+    public bool TryCount(string user, int perMinute)
     {
-        var limit = Math.Max(1, options.Value.PerUserPerMinute);
+        var limit = Math.Max(1, perMinute);
         var now = DateTime.UtcNow;
         var q = _recent.GetOrAdd(user, _ => new Queue<DateTime>());
         lock (q)

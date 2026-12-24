@@ -45,6 +45,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 | `AiKit.Extract` | **"A IA extrai, o código decide"** para qualquer texto: fatos de opção, sim/não, número, data e trecho, validados e ancorados no texto; comparação com o formulário em C# | Saída estruturada, extração de informação, guardrails |
 | `AiKit.Agents` | Agente que consulta sozinho e **altera só com aprovação humana** (propostas de uso único, por usuário, com prazo); roteador semântico por embeddings | Agentes, human-in-the-loop, router, guardrails |
 | `AiKit.Graph` | **GraphRAG**: grafo do sistema extraído do SQL, do C# (Roslyn) e das telas; responde "o que quebra se eu mudar X?" percorrendo as dependências (Neo4j opcional) | GraphRAG, grafos de conhecimento, Neo4j/Cypher, análise estática |
+| `AiKit.Grpc` | Assistente (em streaming) e ferramentas de leitura para **outros sistemas**, com contrato `.proto`, chave por sistema e as regras do MCP | gRPC, Protobuf, HTTP/2, microsserviços |
 | Sample API | Chat e agente com **SSE streaming**, RAG, página de testes | Streaming de tokens, UX de latência, tool calling, agent loop |
 | Testes | Mascaramento, validação de documentos, streaming, chunker | Testes automatizados |
 
@@ -355,6 +356,41 @@ app.MapAiKitMcp();                                              // POST /aikit/m
 
 Testar com o exemplo: `dotnet run --project samples/AiKit.Sample.Api --launch-profile escritorio` e, em outro
 terminal, `npx @modelcontextprotocol/inspector` → Streamable HTTP → `http://localhost:5280/aikit/mcp`.
+
+### gRPC para serviços internos (`AiKit.Grpc`, desde a 0.20)
+
+**gRPC** é chamada de procedimento entre serviços: o contrato fica num arquivo `.proto`, o cliente é gerado com tipos em
+qualquer linguagem, e as mensagens vão em binário (Protobuf) por HTTP/2, com streaming. Quando usar cada porta de entrada:
+
+| Quem chama | Use |
+|---|---|
+| Pessoa na tela | Widget (`AiKit.AspNetCore`) |
+| Agente ou IDE (Claude, Copilot, Cursor) | MCP |
+| Outro sistema seu, de servidor para servidor | gRPC |
+
+```csharp
+builder.Services.AddAiKitAssistant(builder.Configuration);   // o motor do assistente (o painel pode ficar desligado)
+builder.Services.AddAiKitGrpc(builder.Configuration);
+// …
+app.MapAiKitGrpc();                                          // desligado por padrão: AiKit:Grpc:Enabled
+```
+
+- **Contrato:** `src/AiKit.Grpc/protos/aikit/v1/aikit.proto` (vai dentro do pacote). `AssistantService.Ask` responde em
+  streaming, com fontes; `ToolsService` lista e chama as ferramentas de leitura.
+- **Mesmas regras do MCP** (o código é o mesmo): chave por sistema com 24 caracteres ou mais
+  (`AiKit__Grpc__Keys__faturamento=...`), lista `Tools`, auditoria sem argumentos. Dado pessoal na pergunta é mascarado.
+- **Por sistema:** a auditoria e a cota de tokens veem `grpc:faturamento`; `AsksPerMinute` limita as perguntas.
+- **Porta 5281, só do gRPC.** Sem TLS, HTTP/2 precisa de porta própria; nela só passa gRPC, nunca as telas. Escuta só em
+  `localhost`; para outras máquinas (`Host`), a chave viaja sem criptografia: use rede interna protegida, ou `Port = 0`
+  para responder nas portas HTTPS que o sistema já tem.
+- **Erros com código:** `UNAVAILABLE` pode repetir, `RESOURCE_EXHAUSTED` espera, `INVALID_ARGUMENT` corrige o pedido.
+  Prazo (deadline) ou cancelamento do cliente interrompe o modelo.
+
+```powershell
+dotnet run --project samples/AiKit.Sample.Api --launch-profile grpc                          # 1ª janela
+dotnet run --project samples/AiKit.Sample.GrpcClient                                         # 2ª: lista as ferramentas
+dotnet run --project samples/AiKit.Sample.GrpcClient -- perguntar "O que é o mascaramento?"  # resposta em streaming
+```
 
 ## 4.4 AiKit Studio (`AiKit.Studio`)
 

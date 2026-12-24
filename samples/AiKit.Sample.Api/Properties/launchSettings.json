@@ -17,6 +17,15 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
     },
+    "grpc": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "applicationUrl": "http://localhost:5280",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Escritorio",
+        "AiKit__Grpc__Enabled": "true"
+      }
+    },
     "observabilidade": {
       "commandName": "Project",
       "launchBrowser": true,

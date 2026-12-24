@@ -1,0 +1,94 @@
+// Contrato gRPC do AiKit. Este arquivo é a fonte da verdade: o código do servidor e do cliente é gerado dele.
+// Outras linguagens (Java, Python, Go…) geram o próprio cliente a partir deste mesmo arquivo.
+//
+// Compatibilidade: campo novo ganha NÚMERO novo; número usado nunca muda nem é reaproveitado. Mudança que quebra
+// cliente vira aikit.v2, com os dois servidos em paralelo.
+//
+// Toda chamada leva o metadado "authorization: Bearer <chave do sistema>".
+syntax = "proto3";
+
+package aikit.v1;
+
+option csharp_namespace = "AiKit.Grpc.V1";
+
+// O assistente (RAG com citação de fontes), com a resposta em streaming.
+service AssistantService {
+  // Dados pessoais na pergunta são mascarados antes da busca e do modelo.
+  // Erros: INVALID_ARGUMENT (pergunta vazia ou longa), RESOURCE_EXHAUSTED (limite por minuto, fila ou cota de tokens),
+  // FAILED_PRECONDITION (a política de LGPD bloqueou), UNAVAILABLE (servidor de IA fora: pode tentar de novo).
+  rpc Ask(AskRequest) returns (stream AskResponse);
+}
+
+// As ferramentas de LEITURA do sistema (as mesmas do MCP e do assistente).
+service ToolsService {
+  rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
+  // Erros: NOT_FOUND (não existe ou não está liberada), INVALID_ARGUMENT (JSON inválido), INTERNAL (a ferramenta falhou).
+  rpc CallTool(CallToolRequest) returns (CallToolResponse);
+}
+
+message AskRequest {
+  string question = 1;
+  // Etapa ou tela de onde vem a dúvida (opcional): melhora a busca.
+  string stage = 2;
+}
+
+// Um pedaço da resposta. A ordem é: privacy? → stage/sources → token (vários) → done.
+message AskResponse {
+  oneof event {
+    Privacy privacy = 1;
+    // O que está acontecendo agora ("Procurando nos documentos…").
+    string stage = 2;
+    Sources sources = 3;
+    // Pedaço do texto: concatene na ordem em que chega.
+    string token = 4;
+    Done done = 5;
+  }
+}
+
+// Tipos de dado pessoal que foram mascarados na pergunta (só o tipo, nunca o valor).
+message Privacy {
+  repeated string types = 1;
+}
+
+message Sources {
+  repeated Source items = 1;
+}
+
+message Source {
+  int32 number = 1;
+  string name = 2;
+  string excerpt = 3;
+}
+
+message Done {
+  // Não havia resposta nos documentos (ou era só conversa).
+  bool refusal = 1;
+  // Veio do cache de respostas, sem modelo.
+  bool cached = 2;
+  // Ferramenta(s) que responderam, separadas por vírgula; vazio = documentos.
+  string tool = 3;
+}
+
+message ListToolsRequest {}
+
+message ListToolsResponse {
+  repeated Tool tools = 1;
+}
+
+message Tool {
+  string name = 1;
+  string description = 2;
+  // JSON Schema dos argumentos.
+  string input_schema_json = 3;
+}
+
+message CallToolRequest {
+  string name = 1;
+  // Objeto JSON com os argumentos, conforme input_schema_json. Vazio = sem argumentos.
+  // É JSON (e não google.protobuf.Struct) porque o Struct só tem número de ponto flutuante: 5 viraria 5.0.
+  string arguments_json = 2;
+}
+
+message CallToolResponse {
+  string text = 1;
+}

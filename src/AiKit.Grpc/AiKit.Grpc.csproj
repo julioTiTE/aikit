@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.Grpc</PackageId>
+    <Description>O assistente (resposta em streaming) e as ferramentas de leitura do AiKit por gRPC, para serviços internos: contrato .proto versionado, chave por sistema, auditoria sem argumentos e as mesmas regras do MCP. Desligado por padrão; não precisa de Docker.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Both: gera o servidor e o cliente tipado (.NET). O .proto vai no pacote para as outras linguagens. -->
+    <Protobuf Include="protos\aikit\v1\aikit.proto" ProtoRoot="protos" GrpcServices="Both" />
+    <None Include="protos\**\*.proto" Pack="true" PackagePath="protos\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.AspNetCore\AiKit.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

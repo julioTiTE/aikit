@@ -20,6 +20,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `src/AiKit.RabbitMQ`: fila de indexação no RabbitMQ (`AddAiKitIngestRabbitMq`); a fila em memória e o worker (`AddAiKitIngest`, `IIngestQueue`, `IngestProcessor`) ficam no `AiKit.Rag`. Testes com `AIKIT_TEST_RABBITMQ`.
 - `src/AiKit.Sqs`: fila de indexação no Amazon SQS/LocalStack (`AddAiKitIngestSqs`); filas criadas pelo Terraform. Testes com `AIKIT_TEST_SQS` (ElasticMQ no CI).
 - `src/AiKit.Mcp`: servidor MCP genérico (SDK oficial C#); expõe as mesmas ferramentas do `IAssistantToolset`.
+- `src/AiKit.Grpc`: o assistente (`Ask`, streaming) e as ferramentas de leitura por gRPC (`AddAiKitGrpc`, desligado por padrão, porta 5281 só dele). Contrato em `protos/aikit/v1/aikit.proto`: número de campo nunca muda nem é reaproveitado. Chave e execução de ferramentas são comuns ao MCP: `ClientKeys` e `ExposedTools` (AiKit.AspNetCore). Mensagem de erro do gRPC vai para o log: nunca repetir nela texto de quem chamou. Cliente de exemplo em `samples/AiKit.Sample.GrpcClient`.
 - `src/AiKit.Observability`: OpenTelemetry (OTLP) em uma linha (`AddAiKitObservability`). Fonte e medidor "AiKit" em `AiKitTelemetry` (AiKit.Core).
 - `deploy/helm/aikit` + `deploy/kind/cluster.yaml` + `scripts/kind.ps1`: Kubernetes de laboratório (2 réplicas, Redis/PostgreSQL opcionais); testado no `kubernetes.yml`.
 - `infra/terraform`: SQS + DLQ, alarme → SNS, IAM de menor privilégio; testado no `terraform.yml` (fmt, validate, tflint, checkov, apply no LocalStack 4.14.0).

@@ -1,5 +1,3 @@
-using AiKit.Core;
-using System.Diagnostics;
 using AiKit.AspNetCore;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
@@ -13,22 +11,14 @@ namespace AiKit.Mcp;
 /// <summary>
 /// A ponte: as ferramentas que o sistema já registrou para o assistente (IAssistantToolset) viram ferramentas MCP.
 /// Escreveu a ferramenta uma vez, ela funciona no widget, num agente e em qualquer cliente MCP.
+/// Lista permitida, limite e auditoria ficam em <see cref="ExposedTools"/> (as mesmas regras do gRPC).
 /// </summary>
 public sealed class McpToolBridge(IOptions<AiKitMcpOptions> options, ILogger<McpToolBridge> log)
 {
-    private readonly SemaphoreSlim slots = new(Math.Max(1, options.Value.MaxConcurrent));
+    private readonly ExposedTools tools = new("mcp", options.Value.Tools, options.Value.MaxConcurrent, log);
 
     /// <summary>As ferramentas visíveis no MCP (respeita a lista "Tools" da configuração; nomes repetidos: vale o primeiro).</summary>
-    public IReadOnlyList<AIFunction> Functions(IServiceProvider services)
-    {
-        var allow = options.Value.Tools;
-        return services.GetServices<IAssistantToolset>()
-            .SelectMany(t => t.CreateTools())
-            .Where(f => allow.Count == 0 || allow.Contains(f.Name, StringComparer.OrdinalIgnoreCase))
-            .GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First())
-            .ToList();
-    }
+    public IReadOnlyList<AIFunction> Functions(IServiceProvider services) => tools.Functions(services);
 
     public ValueTask<ListToolsResult> ListAsync(IServiceProvider services, CancellationToken ct) =>
         ValueTask.FromResult(new ListToolsResult
@@ -45,44 +35,13 @@ public sealed class McpToolBridge(IOptions<AiKitMcpOptions> options, ILogger<Mcp
 
     public async ValueTask<CallToolResult> CallAsync(IServiceProvider services, CallToolRequestParams? request, CancellationToken ct)
     {
-        var name = request?.Name ?? "";
-        var function = Functions(services).FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (function is null)
-            return Error($"Ferramenta \"{name}\" não existe neste servidor.");
-
         var client = services.GetService<IHttpContextAccessor>()?.HttpContext?.Items[McpAccess.ClientItem] as string ?? "?";
-        var arguments = new AIFunctionArguments(
-            request!.Arguments?.ToDictionary(kv => kv.Key, kv => (object?)kv.Value) ?? new Dictionary<string, object?>())
+        var values = request?.Arguments?.ToDictionary(kv => kv.Key, kv => (object?)kv.Value) ?? new Dictionary<string, object?>();
+        var result = await tools.CallAsync(services, request?.Name ?? "", values, client, ct);
+        return new CallToolResult
         {
-            Services = services,
+            IsError = result.Outcome == ExposedToolOutcome.Ok ? null : true,
+            Content = [new TextContentBlock { Text = result.Text }],
         };
-
-        await slots.WaitAsync(ct);
-        var sw = Stopwatch.StartNew();
-        using var span = AiKitTelemetry.Start("aikit.tool " + function.Name);
-        span?.SetTag("aikit.tool", function.Name);
-        span?.SetTag("aikit.origin", "mcp");
-        try
-        {
-            var result = await function.InvokeAsync(arguments, ct);
-            AssistantTools.Measure(function.Name, "mcp", true, sw.Elapsed);
-            // Auditoria: quem, qual ferramenta, quanto tempo. Nunca os argumentos (podem ter dado pessoal).
-            log.LogInformation("MCP: {Client} chamou {Tool} em {Ms} ms", client, function.Name, sw.ElapsedMilliseconds);
-            return new CallToolResult { Content = [new TextContentBlock { Text = AssistantTools.ResultText(result) ?? "" }] };
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            AssistantTools.Measure(function.Name, "mcp", false, sw.Elapsed);
-            span.Fail(ex);
-            log.LogError(ex, "MCP: {Client} chamou {Tool} e falhou", client, function.Name);
-            return Error("A ferramenta falhou. Tente de novo.");
-        }
-        finally
-        {
-            slots.Release();
-        }
     }
-
-    private static CallToolResult Error(string text) =>
-        new() { IsError = true, Content = [new TextContentBlock { Text = text }] };
 }
