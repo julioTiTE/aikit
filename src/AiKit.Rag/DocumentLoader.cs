@@ -13,6 +13,9 @@ public sealed record IngestReport(string File, int Parts, int Indexed, int Skipp
 {
     /// <summary>Todas as partes vazias: quase sempre PDF escaneado (imagem), que precisa de OCR.</summary>
     public bool LooksScanned => Parts > 0 && Empty == Parts;
+
+    /// <summary>Por que o arquivo não foi lido (só na sincronização da pasta: um arquivo ruim não impede os outros).</summary>
+    public string? Error { get; init; }
 }
 
 /// <summary>

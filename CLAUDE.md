@@ -7,6 +7,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 ## Estrutura
 - `src/AiKit.Core`: provedores (Ollama, OpenAI-compatível), LGPD (mascaramento), auditoria, OpenTelemetry. `Security/`: injeção de prompt (`PromptGuard`) e cota de tokens por usuário (`TokenBudgetChatClient`, `ITokenBudgetStore`).
 - `src/AiKit.Rag`: busca híbrida (BM25 + vetor, RRF), sincronização incremental, stores (arquivo, pgvector).
+- `src/AiKit.Rag.Whisper`: áudio e vídeo como documentos (`AddAiKitRagWhisper`, liga com `AiKit:Rag:Whisper:ModelPath`), pelo ponto de extensão `IDocumentReader` do AiKit.Rag. Mascara antes de gravar; os casos de número ditado em `WhisperTests` vieram de áudio real: ao achar outro, acrescente lá. Testes de verdade com `AIKIT_TEST_WHISPER`, `AIKIT_TEST_WHISPER_AUDIO` e `AIKIT_TEST_FFMPEG` (o CI define). Modelo: `scripts/whisper.ps1`, com SHA-256 fixo.
 - `src/AiKit.Extract`: extração estruturada genérica ("a IA extrai, o código decide"): `ExtractSchema` (folha JSON),
   `Extractor` (IA + validação/ancoragem) e `Decider` (comparação em C#).
 - `src/AiKit.AspNetCore`: widget do assistente, cache semântico, ferramentas (`IAssistantToolset`),

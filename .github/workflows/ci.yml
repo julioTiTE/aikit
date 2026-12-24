@@ -76,6 +76,19 @@ jobs:
       - name: Dependências vulneráveis
         run: dotnet list AiKit.slnx package --vulnerable --include-transitive
 
+      # Whisper (R8): modelo pequeno e áudio público (discurso de J. F. Kennedy, 11 s, em inglês), conferidos por SHA-256
+      - name: Modelo e áudio do Whisper
+        run: |
+          mkdir -p "$RUNNER_TEMP/whisper" && cd "$RUNNER_TEMP/whisper"
+          curl -fsSL --retry 5 --retry-all-errors -o tiny.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin
+          curl -fsSL --retry 5 --retry-all-errors -o jfk.wav https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.0/samples/jfk.wav
+          echo "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21  tiny.bin" | sha256sum -c
+          echo "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e  jfk.wav" | sha256sum -c
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgomp1
+          echo "AIKIT_TEST_WHISPER=$PWD/tiny.bin" >> "$GITHUB_ENV"
+          echo "AIKIT_TEST_WHISPER_AUDIO=$PWD/jfk.wav" >> "$GITHUB_ENV"
+          echo "AIKIT_TEST_FFMPEG=$(command -v ffmpeg)" >> "$GITHUB_ENV"
+
       - name: Testes
         run: dotnet test AiKit.slnx -c Release --no-build --logger "trx;LogFileName=testes.trx" --results-directory testes
 
@@ -119,8 +132,31 @@ jobs:
           AIKIT_GRPC_KEY="$chave" $cliente ferramenta buscar_unidades_saude '{"regiao":"norte"}' | grep "UBS Exemplo"
           if $cliente 2> erro.txt; then echo "::error::respondeu sem chave"; exit 1; fi
           grep Unauthenticated erro.txt
+      # Whisper (R8): modelo pequeno e áudio público (discurso de J. F. Kennedy, 11 s, em inglês), conferidos por SHA-256
+      - name: Modelo e áudio do Whisper
+        run: |
+          mkdir -p "$RUNNER_TEMP/whisper" && cd "$RUNNER_TEMP/whisper"
+          curl -fsSL --retry 5 --retry-all-errors -o tiny.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin
+          curl -fsSL --retry 5 --retry-all-errors -o jfk.wav https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.0/samples/jfk.wav
+          echo "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21  tiny.bin" | sha256sum -c
+          echo "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e  jfk.wav" | sha256sum -c
+      # No container: a imagem com MIDIA=true transcreve um MP4 (ffmpeg + biblioteca nativa do Whisper, sem root)
+      - name: Vídeo vira transcrição no container
+        run: |
+          docker build -f samples/AiKit.Sample.Api/Dockerfile --build-arg MIDIA=true -t aikit-exemplo:midia .
+          pasta="$RUNNER_TEMP/whisper"; chmod 777 "$pasta"
+          docker run --rm --entrypoint ffmpeg -v "$pasta:/m" aikit-exemplo:midia -v error -f lavfi -i color=s=160x120:d=11 -i /m/jfk.wav -shortest -c:a aac /m/aula.mp4
+          docker run -d --name aikit-midia -p 8082:8080 -v "$pasta:/m:ro" -v "$pasta/aula.mp4:/app/docs/aula.mp4:ro" \
+            -e AiKit__Rag__Whisper__ModelPath=/m/tiny.bin -e AiKit__Rag__Whisper__Language=en -e AiKit__Rag__Whisper__CacheFolder=/tmp/transcricoes \
+            -e AiKit__Rag__Store=File -e AiKit__Rag__FilePath=/tmp/base.json \
+            -e AiKit__Chat__Endpoint=http://127.0.0.1:1 -e AiKit__Embeddings__Endpoint=http://127.0.0.1:1 aikit-exemplo:midia
+          curl -sf --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8082/health
+          curl -sf -X POST http://localhost:8082/api/rag/ingest/pasta
+          for i in $(seq 1 60); do docker exec aikit-midia sh -c 'cat /tmp/transcricoes/*.json 2>/dev/null' | tee transcricao.json | grep -qi "your country" && break; sleep 2; done
+          cat transcricao.json; grep -qi "your country" transcricao.json
       - name: Logs (se falhar)
         if: failure()
         run: |
+          docker logs aikit-midia || true
           docker logs aikit || true
           docker logs aikit-grpc || true

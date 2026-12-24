@@ -42,6 +42,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 | `AuditChatClient` | Usuário, funcionalidade, modelo, tokens, latência, hash do prompt (não guarda o texto) | Observabilidade, custo, rastreabilidade |
 | `AiKit.Observability` | OpenTelemetry em uma linha: traces e métricas do modelo (latência, tokens), agentes, ferramentas, assistente e revisor, **sem dado pessoal**. Pilha pronta em `deploy/observability` (Jaeger, Prometheus, Grafana com painel) | Observabilidade, LLMOps, SRE |
 | `AiKit.Rag` | Chunking, embeddings, pgvector com HNSW, resposta **citando fontes**, limiar de relevância | RAG, embeddings, busca semântica, banco vetorial |
+| `AiKit.Rag.Whisper` | Áudio e vídeo de treinamento como fonte, **citando o minuto**; transcrição local, com dado pessoal mascarado | Speech-to-text, Whisper, RAG multimodal |
 | `AiKit.Extract` | **"A IA extrai, o código decide"** para qualquer texto: fatos de opção, sim/não, número, data e trecho, validados e ancorados no texto; comparação com o formulário em C# | Saída estruturada, extração de informação, guardrails |
 | `AiKit.Agents` | Agente que consulta sozinho e **altera só com aprovação humana** (propostas de uso único, por usuário, com prazo); roteador semântico por embeddings | Agentes, human-in-the-loop, router, guardrails |
 | `AiKit.Graph` | **GraphRAG**: grafo do sistema extraído do SQL, do C# (Roslyn) e das telas; responde "o que quebra se eu mudar X?" percorrendo as dependências (Neo4j opcional) | GraphRAG, grafos de conhecimento, Neo4j/Cypher, análise estática |
@@ -835,6 +836,40 @@ Painel do RabbitMQ em `http://localhost:15672`.
 SQS + fila de erros, alerta CloudWatch → SNS, políticas IAM de menor privilégio). `builder.Services.AddAiKitIngestSqs(cfg)`
 com `AiKit:Ingest:Sqs:QueueUrl`; credenciais pela cadeia padrão da AWS. Em casa, `scripts\aikit.ps1 -Com aws` sobe o
 LocalStack, aplica o Terraform e liga a API e o worker no SQS. Veja [docs/AMBIENTES.md](docs/AMBIENTES.md#8-terraform--localstack-filas-sqs). Detalhes em [docs/AMBIENTES.md](docs/AMBIENTES.md#7-fila-de-indexação-rabbitmq--worker).
+
+## 4.11 Áudio e vídeo como fonte (`AiKit.Rag.Whisper`, desde a 0.21)
+
+Vídeos de treinamento viram fonte do assistente, e a resposta cita o momento: **"Treinamento agendamento, minuto 00:38"**.
+Quem transcreve é o **Whisper** (OpenAI) rodando na própria máquina pelo whisper.cpp: sem nuvem, sem custo por minuto e sem Docker.
+
+```csharp
+builder.Services.AddAiKitRag(builder.Configuration);
+builder.Services.AddAiKitRagWhisper(builder.Configuration);   // só liga com AiKit:Rag:Whisper:ModelPath
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\whisper.ps1        # baixa o modelo uma vez e mostra a variável que liga
+```
+
+Depois, é só colocar o `.mp4`, `.mp3`, `.m4a`, `.wav`… na mesma pasta dos documentos.
+
+| Modelo | Tamanho | Tempo para 1 h de áudio* | Quando usar |
+|---|---|---|---|
+| `tiny` | 74 MB | ~4 min | só para testar a instalação |
+| `base` | 141 MB | ~7 min | máquina fraca |
+| `small` | 465 MB | ~25 min | recomendado para português sem GPU |
+| `turbo` | 547 MB | mais de 2 h | só com máquina folgada |
+
+*Projeção a partir de áudios de 40 s a 2 min, num notebook sem GPU usando metade dos núcleos. A sua máquina vai variar.
+
+- **Abrir o arquivo:** no Windows, usa o decodificador do sistema (nada a instalar). Com `ffmpeg` no PATH, usa ele, que lê mais
+  formatos; no Linux, ele é necessário. Na imagem Docker do exemplo: `--build-arg MIDIA=true`.
+- **Transcreve uma vez:** o texto fica em `CacheFolder` e só é refeito se o arquivo, o modelo ou o idioma mudar.
+- **LGPD:** CPF, CNS, telefone, e-mail e números longos ditados são mascarados **antes** de gravar qualquer coisa. **Nome de
+  pessoa não é detectado**: não indexe gravação com paciente de verdade, só treinamento com dado inventado.
+- **Confira a transcrição:** o Whisper erra siglas e nomes próprios. Coloque as siglas do sistema em `Vocabulary` ("SIVA, CNES").
+- **Vídeo longo com fila externa:** o RabbitMQ devolve o pedido à fila se o worker passar de 30 min sem confirmar (padrão
+  dele). Divida o vídeo, use um modelo menor ou aumente o `consumer_timeout`.
 
 ## 5. Roteiro: um piloto por sistema
 

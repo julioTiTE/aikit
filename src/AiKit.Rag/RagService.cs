@@ -31,8 +31,10 @@ public sealed partial class RagService(
     IEmbeddingGenerator<string, Embedding<float>> embeddings,
     IVectorStore store,
     IOptions<RagOptions> options,
-    IOptions<SecurityOptions>? security = null)
+    IOptions<SecurityOptions>? security = null,
+    IEnumerable<IDocumentReader>? readers = null)
 {
+    private readonly IReadOnlyList<IDocumentReader> _readers = readers?.ToList() ?? [];
     private readonly InjectionMode _injection = (security?.Value ?? new SecurityOptions()).Documents;
     private readonly RagOptions _o = options.Value;
     private readonly Lazy<string> _systemPrompt = new(() => ResolvePrompt(options.Value));
@@ -52,7 +54,33 @@ public sealed partial class RagService(
         return rows.Count;
     }
 
-    /// <summary>Indexa um arquivo (.pdf por página, .md, .txt). skipExisting pula partes já indexadas.</summary>
+    /// <summary>O arquivo pode ser indexado? .pdf, .md, .txt e o que os <see cref="IDocumentReader"/> registrados leem.</summary>
+    public bool IsSupported(string path) => DocumentLoader.IsSupported(path) || ReaderFor(path) is not null;
+
+    private IDocumentReader? ReaderFor(string path)
+    {
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+        return _readers.FirstOrDefault(r => r.Extensions.Contains(extension));
+    }
+
+    private async IAsyncEnumerable<DocumentPart> LoadAsync(string path, [EnumeratorCancellation] CancellationToken ct)
+    {
+        if (ReaderFor(path) is { } reader)
+            await foreach (var part in reader.ReadAsync(path, ct)) yield return part;
+        else
+            foreach (var part in DocumentLoader.Load(path)) yield return part;
+    }
+
+    /// <summary>Os arquivos da pasta: documentos primeiro, porque transcrever um vídeo pode levar muitos minutos.</summary>
+    private List<string> FilesIn(string folder) =>
+        Directory.EnumerateFiles(folder).Where(IsSupported).OrderBy(f => ReaderFor(f) is not null).ThenBy(f => f).ToList();
+
+    /// <summary>A fonte é deste arquivo? ("aula.mp4" ou "aula.mp4 · 12:34")</summary>
+    private static bool BelongsTo(string source, string fileName) =>
+        source.Equals(fileName, StringComparison.OrdinalIgnoreCase)
+        || source.StartsWith(fileName + " · ", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Indexa um arquivo (.pdf por página, .md, .txt, áudio e vídeo por trecho). skipExisting pula partes já indexadas.</summary>
     public async Task<IngestReport> IngestFileAsync(string path, bool skipExisting = true, CancellationToken ct = default)
     {
         var existing = skipExisting
@@ -69,7 +97,7 @@ public sealed partial class RagService(
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var reports = new List<IngestReport>();
-        foreach (var file in Directory.EnumerateFiles(folder).Where(DocumentLoader.IsSupported).OrderBy(f => f))
+        foreach (var file in FilesIn(folder))
             reports.Add(await IngestFileAsync(file, existing, skipExisting, ct));
         return reports;
     }
@@ -77,15 +105,26 @@ public sealed partial class RagService(
     private async Task<IngestReport> IngestFileAsync(string path, HashSet<string> existing, bool skipExisting, CancellationToken ct)
     {
         int parts = 0, indexed = 0, skipped = 0, empty = 0;
-        foreach (var part in DocumentLoader.Load(path))
+        var current = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await foreach (var part in LoadAsync(path, ct))
         {
             parts++;
             if (string.IsNullOrWhiteSpace(part.Text)) { empty++; continue; }
+            current.Add(part.Source);
             if (skipExisting && existing.Contains(part.Source)) { skipped++; continue; }
             await IngestAsync(part.Source, part.Text, ct);
             if (store is ISourceFingerprints fps) await fps.SetFingerprintAsync(part.Source, Fingerprint(part.Text), ct);
             indexed++;
         }
+
+        // Partes de uma versão anterior deste arquivo (PDF que perdeu páginas, vídeo com outros tempos)
+        if (parts > 0)
+            foreach (var old in (await store.ListSourcesAsync(ct)).Select(s => s.Source)
+                         .Where(s => BelongsTo(s, Path.GetFileName(path)) && !current.Contains(s)).ToList())
+            {
+                await store.ReplaceSourceAsync(old, [], ct);
+                if (store is ISourceFingerprints fps) await fps.SetFingerprintAsync(old, null, ct);
+            }
         return new IngestReport(Path.GetFileName(path), parts, indexed, skipped, empty);
     }
 
@@ -99,7 +138,7 @@ public sealed partial class RagService(
     public async Task<FolderSyncReport> SyncFolderAsync(string folder, CancellationToken ct = default)
     {
         var files = Directory.Exists(folder)
-            ? Directory.EnumerateFiles(folder).Where(DocumentLoader.IsSupported).OrderBy(f => f).ToList()
+            ? FilesIn(folder)
             : new List<string>();
         if (files.Count == 0)
             return new FolderSyncReport([], [], $"Nenhum documento (.pdf, .md, .txt) em {folder}. A base não foi alterada.");
@@ -115,22 +154,32 @@ public sealed partial class RagService(
         foreach (var file in files)
         {
             int parts = 0, indexed = 0, skipped = 0, empty = 0;
-            foreach (var part in DocumentLoader.Load(file))
+            string? error = null;
+            try
             {
-                parts++;
-                if (string.IsNullOrWhiteSpace(part.Text)) { empty++; continue; }
-                seen.Add(part.Source);
+                await foreach (var part in LoadAsync(file, ct))
+                {
+                    parts++;
+                    if (string.IsNullOrWhiteSpace(part.Text)) { empty++; continue; }
+                    seen.Add(part.Source);
 
-                var fp = Fingerprint(part.Text);
-                var unchanged = existing.Contains(part.Source)
-                    && (fps is null || (known.TryGetValue(part.Source, out var old) && old == fp));
-                if (unchanged) { skipped++; continue; }
+                    var fp = Fingerprint(part.Text);
+                    var unchanged = existing.Contains(part.Source)
+                        && (fps is null || (known.TryGetValue(part.Source, out var old) && old == fp));
+                    if (unchanged) { skipped++; continue; }
 
-                await IngestAsync(part.Source, part.Text, ct);
-                if (fps is not null) await fps.SetFingerprintAsync(part.Source, fp, ct);
-                indexed++;
+                    await IngestAsync(part.Source, part.Text, ct);
+                    if (fps is not null) await fps.SetFingerprintAsync(part.Source, fp, ct);
+                    indexed++;
+                }
             }
-            reports.Add(new IngestReport(Path.GetFileName(file), parts, indexed, skipped, empty));
+            catch (DocumentUnreadableException ex)
+            {
+                // Os outros arquivos seguem, e o que já estava indexado deste continua valendo
+                error = ex.Message;
+                seen.UnionWith(existing.Where(s => BelongsTo(s, Path.GetFileName(file))));
+            }
+            reports.Add(new IngestReport(Path.GetFileName(file), parts, indexed, skipped, empty) { Error = error });
         }
 
         var removed = new List<string>();

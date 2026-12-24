@@ -6,12 +6,13 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.20.0)
+## O que já existe (até a 0.21.0)
 
 | Pacote | O que faz |
 |---|---|
 | `AiKit.Core` | Provedores (Ollama, OpenAI-compatível), LGPD (mascaramento), auditoria, telemetria |
 | `AiKit.Rag` | Busca híbrida (BM25 + vetor, RRF), sincronização incremental, stores em arquivo e pgvector |
+| `AiKit.Rag.Whisper` | Áudio e vídeo como fonte do RAG, citando o minuto; transcrição local (0.21) |
 | `AiKit.Extract` | "A IA extrai, o código decide": fatos de opção, sim/não, número, data e trecho, com evidência |
 | `AiKit.AspNetCore` | Widget do assistente, cache semântico, ferramentas, revisor de formulário, revisão em segundo plano |
 | `AiKit.Agents` | Agentes com aprovação humana, propostas de uso único com prazo, roteador semântico |
@@ -126,9 +127,17 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 - Testes com Kestrel e porta de verdade; o CI chama o container pelo cliente de exemplo (`samples/AiKit.Sample.GrpcClient`).
 - Ficou de fora: agentes por gRPC (a aprovação é de uma pessoa, na tela), server reflection e a porta no chart Helm.
 
-### ⏳ R8 · Whisper: áudio e vídeo → RAG (0.21)
-- `Whisper.net` (whisper.cpp nativo, offline). Vídeos de treinamento viram fontes citando o tempo exato. Mascaramento
-  LGPD na transcrição. Não precisa de Docker.
+### ✅ R8 · Whisper: áudio e vídeo → RAG (0.21)
+- `Whisper.net` (whisper.cpp nativo, offline). Vídeos de treinamento viram fontes citando o tempo: `aula.mp4 · 12:34`,
+  como a página de um PDF. Não precisa de Docker nem, no Windows, de ffmpeg (Media Foundation).
+- **Ponto de extensão** `IDocumentReader` no `AiKit.Rag`: vale para sincronização da pasta, fila e worker. Arquivo que não dá
+  para ler não impede os outros nem apaga o que já estava na base.
+- **LGPD:** mascara antes de gravar. Áudio real mostrou formas que a digitação não tem ("529.982.247 Ifem-25", "529, 982,
+  247-25", "19.087654.321"); viraram regra e teste. Nome de pessoa continua sem detecção.
+- **Medição** (voz sintética em português, 1min54, 24/12/2026; palavras distintas certas): tiny 94/101, base e small 98/101
+  (as 3 que faltam são números escritos em algarismos). Voz sintética é o caso fácil: gravação de sala erra mais.
+- CI: transcrição de verdade com áudio público, MP4 pelo ffmpeg e dentro do container.
+- Ficou de fora: separar quem fala (diarização), texto que aparece na tela do vídeo e link que abre o vídeo no minuto.
 
 ### ⏳ R9 · Agente revisor de código
 - PR → `revisor-codigo.yml` → `tools/AiKit.CodeReview` (diff + SARIF do CodeQL) → comentários nas linhas pela API do

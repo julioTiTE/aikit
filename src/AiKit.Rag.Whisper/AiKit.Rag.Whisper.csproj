@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.Rag.Whisper</PackageId>
+    <Description>Áudio e vídeo de treinamento viram fonte do RAG do AiKit, com citação do minuto. Transcrição local com Whisper (whisper.cpp), sem nuvem e sem Docker, com dados pessoais mascarados antes de gravar.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- NAudio: só no Windows, para abrir MP4/MP3/M4A com o decodificador do sistema (sem instalar o ffmpeg) -->
+    <PackageReference Include="NAudio.Wasapi" />
+    <PackageReference Include="Whisper.net" />
+    <!-- PrivateAssets="none": quem copia as bibliotecas nativas é o .targets deste pacote, e ele precisa rodar no
+         sistema que instala o AiKit.Rag.Whisper. Pelo padrão do NuGet, ele pararia aqui -->
+    <PackageReference Include="Whisper.net.Runtime" PrivateAssets="none" />
+  </ItemGroup>
+
+  <!-- O mesmo .targets põe as bibliotecas nativas como conteúdo DESTE projeto; no .nupkg elas iriam soltas e misturadas -->
+  <Target Name="NativosForaDoPacote" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <Content Remove="@(Content)" Condition="$([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('whisper.net.runtime'))" />
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(FullPath)').ToLowerInvariant().Contains('whisper.net.runtime'))" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AiKit.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.Rag\AiKit.Rag.csproj" />
+  </ItemGroup>
+
+</Project>
