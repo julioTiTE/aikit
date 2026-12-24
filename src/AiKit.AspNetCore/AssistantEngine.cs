@@ -12,7 +12,24 @@ using Microsoft.Extensions.Options;
 namespace AiKit.AspNetCore;
 
 /// <summary>Um evento do streaming (vira um evento SSE): privacy · stage · sources · token · error · done.</summary>
-public sealed record AssistantEvent(string Type, object? Data);
+public sealed record AssistantEvent(string Type, object? Data)
+{
+    /// <summary>Só em "error": o motivo (<see cref="AssistantErrors"/>), para quem precisa decidir pelo código e não pelo texto.</summary>
+    public string? Code { get; init; }
+}
+
+/// <summary>Motivos de erro do assistente.</summary>
+public static class AssistantErrors
+{
+    /// <summary>Pergunta vazia ou longa demais.</summary>
+    public const string Invalid = "invalida";
+    /// <summary>A política de LGPD bloqueou o envio.</summary>
+    public const string Blocked = "lgpd";
+    /// <summary>Cota de tokens esgotada.</summary>
+    public const string Budget = "cota";
+    /// <summary>Servidor de IA ou base fora do ar, ou outra falha: pode tentar de novo.</summary>
+    public const string Unavailable = "indisponivel";
+}
 
 /// <summary>Documento usado na resposta. Name = nome amigável ("Instrutivo, pág. 4").</summary>
 public sealed record AssistantSource(int Number, string Name, string Excerpt);
@@ -68,13 +85,13 @@ public sealed class AssistantEngine(
         if (question.Length == 0)
         {
             path.Value = "invalida";
-            yield return Error("Digite sua dúvida.");
+            yield return Error("Digite sua dúvida.", AssistantErrors.Invalid);
             yield break;
         }
         if (question.Length > o.MaxQuestionLength)
         {
             path.Value = "invalida";
-            yield return Error($"A pergunta pode ter no máximo {o.MaxQuestionLength} caracteres. Não cole dados pessoais aqui.");
+            yield return Error($"A pergunta pode ter no máximo {o.MaxQuestionLength} caracteres. Não cole dados pessoais aqui.", AssistantErrors.Invalid);
             yield break;
         }
 
@@ -125,7 +142,7 @@ public sealed class AssistantEngine(
         // 2. Cache: a mesma dúvida já respondida volta na hora, sem modelo
         ReadOnlyMemory<float> vector = default;
         CachedAnswer? hit = null;
-        string? failure = null;
+        AssistantEvent? failure = null;
         if (cacheable)
         {
             try
@@ -161,11 +178,11 @@ public sealed class AssistantEngine(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             log.LogError(ex, "Assistente IA: falha na busca");
-            failure = Friendly(ex);
+            failure = Failure(ex);
         }
         if (failure is not null)
         {
-            yield return Error(failure);
+            yield return failure;
             yield break;
         }
 
@@ -192,12 +209,12 @@ public sealed class AssistantEngine(
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 log.LogError(ex, "Assistente IA: falha ao gerar a resposta");
-                failure = Friendly(ex);
+                failure = Failure(ex);
             }
 
             if (failure is not null)
             {
-                yield return Error(failure);
+                yield return failure;
                 yield break;
             }
             if (end) break;
@@ -336,7 +353,14 @@ public sealed class AssistantEngine(
         return t.Length > 280 ? t[..278] + "…" : t;
     }
 
-    private static AssistantEvent Error(string message) => new("error", message);
+    private static AssistantEvent Error(string message, string code) => new("error", message) { Code = code };
+
+    private static AssistantEvent Failure(Exception ex) => Error(Friendly(ex), ex switch
+    {
+        SensitiveDataBlockedException => AssistantErrors.Blocked,
+        AiKit.Core.Security.TokenBudgetExceededException => AssistantErrors.Budget,
+        _ => AssistantErrors.Unavailable,
+    });
 
     private static string Friendly(Exception ex) => ex switch
     {

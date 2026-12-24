@@ -1,5 +1,5 @@
-using System.Net;
 using System.Reflection;
+using AiKit.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -48,9 +48,9 @@ public static class AiKitMcpExtensions
 
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("AiKit.Mcp");
         var keys = o.Keys.Where(k => !string.IsNullOrWhiteSpace(k.Value)).ToDictionary(k => k.Key, k => k.Value);
-        foreach (var weak in keys.Where(k => k.Value.Length < 24))
+        foreach (var weak in keys.Where(k => !ClientKeys.IsStrong(k.Value)))
             log.LogWarning("MCP: a chave do cliente {Client} tem menos de 24 caracteres e foi ignorada", weak.Key);
-        if (keys.Count(k => k.Value.Length >= 24) == 0)
+        if (keys.Count(k => ClientKeys.IsStrong(k.Value)) == 0)
             log.LogWarning("MCP: nenhuma chave configurada em AiKit:Mcp:Keys. {Estado}",
                 o.AllowLocalhostWithoutKey ? "Só chamadas desta máquina serão aceitas." : "O servidor MCP vai recusar todas as chamadas.");
 
@@ -58,7 +58,7 @@ public static class AiKitMcpExtensions
         app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments(o.Path), branch => branch.Use(async (ctx, next) =>
         {
             var client = McpAccess.Authenticate(ctx.Request.Headers.Authorization, keys);
-            if (client is null && o.AllowLocalhostWithoutKey && IsLocal(ctx))
+            if (client is null && o.AllowLocalhostWithoutKey && ClientKeys.IsLocal(ctx))
                 client = "localhost";
             if (client is null)
             {
@@ -74,8 +74,4 @@ public static class AiKitMcpExtensions
         log.LogInformation("MCP: servidor em {Path} com {Count} cliente(s) configurado(s)", o.Path, keys.Count);
         return app;
     }
-
-    private static bool IsLocal(HttpContext ctx) =>
-        ctx.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
-        && !ctx.Request.Headers.ContainsKey("X-Forwarded-For");   // atrás de proxy, "local" não quer dizer local
 }

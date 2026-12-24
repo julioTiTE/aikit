@@ -6,7 +6,7 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.19.0)
+## O que já existe (até a 0.20.0)
 
 | Pacote | O que faz |
 |---|---|
@@ -22,6 +22,7 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 | Memória do agente + `AiKit.Agents.Framework` | Memória de longo prazo e fluxos duráveis com checkpoint (Microsoft Agent Framework) (0.16) |
 | `AiKit.Graph` + `AiKit.Graph.Neo4j` | GraphRAG: grafo do sistema (SQL, C# via Roslyn, Razor, JSON) e "o que quebra se eu mudar X?" (0.17) |
 | LangFuse + alertas de qualidade | Traces no LangFuse e alerta quando a nota do eval cai (0.19) |
+| `AiKit.Grpc` | Assistente em streaming e ferramentas de leitura para outros sistemas, com contrato `.proto` (0.20) |
 | Segurança de IA (`AiKit.Core`) | Defesa contra injeção de prompt e cota de tokens por usuário (0.18) |
 | `AiKit.Mcp` | Servidor MCP com as mesmas ferramentas (Claude, Cursor, Copilot) |
 | `AiKit.Observability` | OpenTelemetry → Jaeger, Prometheus, Grafana |
@@ -115,9 +116,15 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
   aprovação baixa, 👎 e p95 do modelo. Aparecem no Prometheus e no Grafana; aviso por e-mail ou Teams pede um Alertmanager.
 - Fica para depois: notas do eval, versões de prompt e datasets dentro do LangFuse (exigem a API própria dele).
 
-### ⏳ R7 · gRPC (0.20)
-- RPC binário (Protobuf sobre HTTP/2) com contrato tipado, para serviços internos. `AiKit.Grpc` expõe o assistente e as
-  ferramentas de leitura com as mesmas regras de auditoria e LGPD do MCP. Não precisa de Docker.
+### ✅ R7 · gRPC (0.20)
+- RPC binário (Protobuf sobre HTTP/2) com contrato tipado, para serviços internos. `AiKit.Grpc` expõe o assistente
+  (`Ask`, resposta em streaming) e as ferramentas de leitura. Não precisa de Docker.
+- **Mesmas regras do MCP porque é o mesmo código**: chave por cliente (`ClientKeys`) e execução com lista liberada, limite e
+  auditoria sem argumentos (`ExposedTools`) saíram do `AiKit.Mcp` para o `AiKit.AspNetCore`.
+- **Porta própria** (5281): sem TLS, o Kestrel não negocia HTTP/1.1 e HTTP/2 na mesma porta. Nela só passa gRPC.
+- O sistema que chama vira o usuário (`grpc:nome`) na auditoria e na cota de tokens. Erros do assistente ganharam código.
+- Testes com Kestrel e porta de verdade; o CI chama o container pelo cliente de exemplo (`samples/AiKit.Sample.GrpcClient`).
+- Ficou de fora: agentes por gRPC (a aprovação é de uma pessoa, na tela), server reflection e a porta no chart Helm.
 
 ### ⏳ R8 · Whisper: áudio e vídeo → RAG (0.21)
 - `Whisper.net` (whisper.cpp nativo, offline). Vídeos de treinamento viram fontes citando o tempo exato. Mascaramento
