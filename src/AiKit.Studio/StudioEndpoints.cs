@@ -33,6 +33,7 @@ public static class StudioEndpoints
     public static IServiceCollection AddAiKitStudio(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<StudioOptions>(configuration.GetSection(StudioOptions.Section));
+        services.AddHostedService<EvalMetrics>();   // nota do eval como métrica (só com EvalResultsFolder; repetir a chamada não duplica)
         return services;
     }
 
@@ -73,12 +74,7 @@ public static class StudioEndpoints
         group.MapGet("/api/sheets", ListSheets);
         group.MapGet("/api/agents", AgentsInfo);
         group.MapGet("/api/evals", (IOptions<StudioOptions> so, IHostEnvironment env) =>
-        {
-            var folder = so.Value.EvalResultsFolder;
-            if (!string.IsNullOrWhiteSpace(folder) && !Path.IsPathRooted(folder))
-                folder = Path.Combine(env.ContentRootPath, folder);
-            return Results.Ok(new { folder = so.Value.EvalResultsFolder, runs = StudioEvals.Read(folder) });
-        });
+            Results.Ok(new { folder = so.Value.EvalResultsFolder, runs = StudioEvals.ReadAll(so.Value.EvalResultsFolder, env.ContentRootPath) }));
 
         return app;
     }

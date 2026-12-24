@@ -1,0 +1,24 @@
+# Acréscimo ao otel-collector.yaml: manda os traces também para o LangFuse. Só entra com o langfuse.env
+# (docker compose --env-file langfuse.env up -d, ou scripts\aikit.ps1 -Com langfuse); sem ele, só OpenTelemetry.
+#
+# A linha de traces é a MESMA (só muda a lista de destinos): o filtro LGPD do arquivo principal vale para o LangFuse.
+# Não crie outra pipeline aqui: ela nasceria sem o filtro.
+extensions:
+  basic_auth/langfuse:
+    client_auth:
+      username: ${env:LANGFUSE_PUBLIC_KEY}
+      password: ${env:LANGFUSE_SECRET_KEY}
+
+exporters:
+  otlp_http/langfuse:
+    endpoint: ${env:LANGFUSE_OTLP_ENDPOINT}   # o coletor acrescenta /v1/traces
+    auth: { authenticator: basic_auth/langfuse }
+    headers: { x-langfuse-ingestion-version: "4" }   # formato atual: aparece na tela sem esperar a conversão
+    sending_queue:
+      batch: { flush_timeout: 1s }
+
+service:
+  extensions: [health_check, basic_auth/langfuse]   # listas são substituídas, não somadas: repete o que já existia
+  pipelines:
+    traces:
+      exporters: [otlp_grpc/jaeger, otlp_http/langfuse]

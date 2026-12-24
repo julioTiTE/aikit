@@ -1,15 +1,22 @@
 # Pilha de observabilidade do AiKit para LABORATÓRIO local:
 #   app (.NET, OTLP) → OpenTelemetry Collector → Jaeger (traces) + Prometheus (métricas) → Grafana (painéis)
 # Subir:  docker compose up -d      Parar: docker compose down      Apagar dados: docker compose down -v
+# LangFuse (opcional, ~4 GB de memória): docker compose --env-file langfuse.env up -d   (profile "langfuse")
 # Portas só em 127.0.0.1 (nada fica exposto na rede). Em servidor, revise autenticação e TLS antes.
 name: aikit-observabilidade
 
 services:
   otel-collector:
     image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.167.0
-    command: ["--config=/etc/otelcol/config.yaml"]
+    # O segundo arquivo se soma ao primeiro. Sem o langfuse.env, os dois são o mesmo: só OpenTelemetry
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/extra.yaml"]
+    environment:
+      LANGFUSE_OTLP_ENDPOINT: ${LANGFUSE_OTLP_ENDPOINT:-http://langfuse-web:3000/api/public/otel}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-aikit-laboratorio}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-aikit-laboratorio}
     volumes:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+      - ./${OTEL_CONFIG_EXTRA:-otel-collector.yaml}:/etc/otelcol/extra.yaml:ro
     ports:
       - "127.0.0.1:4317:4317"   # OTLP gRPC (padrão do AiKit.Observability)
       - "127.0.0.1:4318:4318"   # OTLP HTTP
@@ -31,6 +38,7 @@ services:
       - --storage.tsdb.retention.time=7d
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alertas.yml:/etc/prometheus/alertas.yml:ro
       - prometheus-data:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
@@ -60,6 +68,107 @@ services:
     depends_on: [prometheus, jaeger]
     restart: unless-stopped
 
+  # ── LangFuse (profile "langfuse"): os traces vistos como uso de LLM (modelo, tokens, tempo por chamada) ──
+  # Tela: http://localhost:3001 (aikit@exemplo.com / aikit-laboratorio). Recebe do coletor, já com o filtro LGPD.
+  # Só a tela tem porta na máquina; os bancos abaixo são só dele e ficam na rede do compose.
+  # Senhas de LABORATÓRIO, como no docker-compose.yml da raiz. Em servidor: variáveis próprias e TLS.
+  langfuse-web:
+    image: langfuse/langfuse:4.104.0
+    profiles: ["langfuse"]
+    depends_on: &langfuse-depende
+      langfuse-postgres: { condition: service_healthy }
+      langfuse-clickhouse: { condition: service_healthy }
+      langfuse-redis: { condition: service_healthy }
+      langfuse-minio: { condition: service_healthy }
+    environment: &langfuse-ambiente
+      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-aikit-laboratorio}
+      SALT: ${LANGFUSE_SALT:-aikit-laboratorio}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      HOSTNAME: 0.0.0.0
+      TELEMETRY_ENABLED: "false"   # nada sai para a empresa do LangFuse
+      DATABASE_URL: postgresql://langfuse:langfuse@langfuse-postgres:5432/langfuse
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: langfuse
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: langfuse-redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: langfuse-laboratorio
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      # Primeira subida: cria a organização, o projeto, as chaves que o coletor usa e o usuário da tela
+      LANGFUSE_INIT_ORG_ID: aikit
+      LANGFUSE_INIT_ORG_NAME: AiKit (laboratório)
+      LANGFUSE_INIT_PROJECT_ID: aikit
+      LANGFUSE_INIT_PROJECT_NAME: AiKit
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-aikit-laboratorio}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-aikit-laboratorio}
+      LANGFUSE_INIT_USER_EMAIL: aikit@exemplo.com
+      LANGFUSE_INIT_USER_NAME: AiKit
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_USER_PASSWORD:-aikit-laboratorio}
+      AUTH_DISABLE_SIGNUP: "true"
+    ports:
+      - "127.0.0.1:3001:3000"   # 3000 é do Grafana
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/public/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 10s
+      retries: 12
+      start_period: 120s   # a primeira subida cria as tabelas
+    restart: unless-stopped
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:4.104.0
+    profiles: ["langfuse"]
+    depends_on: *langfuse-depende
+    environment: *langfuse-ambiente
+    restart: unless-stopped
+
+  langfuse-postgres:
+    image: postgres:17
+    profiles: ["langfuse"]
+    environment: { POSTGRES_DB: langfuse, POSTGRES_USER: langfuse, POSTGRES_PASSWORD: langfuse, TZ: UTC, PGTZ: UTC }
+    volumes: ["langfuse-postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U langfuse"], interval: 3s, timeout: 3s, retries: 20 }
+    restart: unless-stopped
+
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:26.3.62.3
+    profiles: ["langfuse"]
+    user: "101:101"
+    environment: { CLICKHOUSE_DB: default, CLICKHOUSE_USER: langfuse, CLICKHOUSE_PASSWORD: langfuse }
+    volumes: ["langfuse-clickhouse:/var/lib/clickhouse"]
+    healthcheck: { test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:8123/ping || exit 1"], interval: 5s, timeout: 5s, retries: 20 }
+    restart: unless-stopped
+
+  langfuse-redis:
+    image: redis:7.4-alpine
+    profiles: ["langfuse"]
+    command: ["redis-server", "--requirepass", "langfuse", "--maxmemory-policy", "noeviction"]
+    healthcheck: { test: ["CMD", "redis-cli", "-a", "langfuse", "--no-auth-warning", "ping"], interval: 3s, timeout: 5s, retries: 20 }
+    restart: unless-stopped
+
+  langfuse-minio:
+    # Só existe a tag "latest" (é a imagem do compose oficial do LangFuse): travada pelo digest
+    image: cgr.dev/chainguard/minio:latest@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    profiles: ["langfuse"]
+    entrypoint: ["sh"]
+    command: ["-c", "mkdir -p /data/langfuse && minio server --address ':9000' /data"]   # a pasta é o bucket
+    environment: { MINIO_ROOT_USER: langfuse, MINIO_ROOT_PASSWORD: langfuse-laboratorio }
+    volumes: ["langfuse-minio:/data"]
+    healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 3s, timeout: 5s, retries: 20 }
+    restart: unless-stopped
+
 volumes:
   prometheus-data:
   grafana-data:
+  langfuse-postgres:
+  langfuse-clickhouse:
+  langfuse-minio:

@@ -1,0 +1,62 @@
+# Alertas de qualidade da IA. Ver: http://localhost:9090/alerts e o painel do Grafana (linha "Qualidade da IA").
+# Só rótulos do código (tipo de eval, ferramenta, serviço): nenhum texto, pergunta ou usuário.
+# Aqui o alerta APARECE; para receber por e-mail ou Teams, aponte o Prometheus para um Alertmanager.
+#
+# As notas vêm do AiKit.Eval: o sistema publica a última de cada conjunto (aikit_eval_score, de 0 a 1), lida da pasta
+# AiKit:Studio:EvalResultsFolder. Os mínimos são os MESMOS do CI (MIN e MIN_AGENTE em .github/workflows/eval.yml):
+# mudou lá, mude aqui e em alertas.teste.yml.
+groups:
+  - name: aikit-notas-do-eval
+    rules:
+      - alert: AiKitRevisorF1Baixo
+        expr: min by (service_name, suite) (aikit_eval_score{kind="revisor"}) < 0.85
+        for: 1m
+        labels: { severity: critico }
+        annotations:
+          summary: "F1 do revisor em {{ $value | humanizePercentage }} (mínimo 85%) em {{ $labels.service_name }}"
+          description: "A última rodada de {{ $labels.suite }} ficou abaixo do mínimo. Compare com a anterior na aba Evals do Studio."
+
+      # ferramentas/grafo fica de fora: por enquanto é só relatório, como no CI
+      - alert: AiKitNotaDoEvalBaixa
+        expr: min by (service_name, kind, suite) (aikit_eval_score{kind=~"ferramentas|agentes|ataques",suite!="ferramentas/grafo"}) < 0.90
+        for: 1m
+        labels: { severity: critico }
+        annotations:
+          summary: "Eval de {{ $labels.kind }} em {{ $value | humanizePercentage }} (mínimo 90%) em {{ $labels.service_name }}"
+          description: "A última rodada de {{ $labels.suite }} ficou abaixo do mínimo. Compare com a anterior na aba Evals do Studio."
+
+  # Uso real. Os limites são ponto de partida: ajuste com o histórico de cada sistema.
+  # Todos exigem um volume mínimo, para um único clique não virar alerta.
+  - name: aikit-qualidade-em-uso
+    rules:
+      - alert: AiKitAprovacaoBaixa
+        expr: |
+          sum by (service_name) (increase(aikit_agent_decisions_total{status=~"aprovada|falhou"}[1d]))
+            / sum by (service_name) (increase(aikit_agent_decisions_total[1d])) < 0.70
+          and sum by (service_name) (increase(aikit_agent_decisions_total[1d])) >= 10
+        for: 10m
+        labels: { severity: atencao }
+        annotations:
+          summary: "Só {{ $value | humanizePercentage }} das propostas do agente foram aprovadas em 24 h em {{ $labels.service_name }}"
+          description: "O agente pode estar propondo errado. Veja as propostas recusadas na aba Agentes do Studio."
+
+      - alert: AiKitFeedbackNegativo
+        expr: |
+          sum by (service_name) (increase(aikit_assistant_feedback_total{helpful="false"}[1d]))
+            / sum by (service_name) (increase(aikit_assistant_feedback_total[1d])) > 0.30
+          and sum by (service_name) (increase(aikit_assistant_feedback_total[1d])) >= 10
+        for: 10m
+        labels: { severity: atencao }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} de 👎 nas respostas em 24 h em {{ $labels.service_name }}"
+          description: "Veja as perguntas mal avaliadas no Studio e acrescente-as ao conjunto do eval."
+
+      - alert: AiKitModeloLento
+        expr: |
+          histogram_quantile(0.95, sum by (service_name, le) (rate(gen_ai_client_operation_duration_seconds_bucket{gen_ai_operation_name="chat"}[15m]))) > 60
+          and sum by (service_name) (increase(gen_ai_client_operation_duration_seconds_count{gen_ai_operation_name="chat"}[15m])) >= 5
+        for: 5m
+        labels: { severity: atencao }
+        annotations:
+          summary: "Modelo com p95 de {{ $value | humanizeDuration }} em {{ $labels.service_name }}"
+          description: "Confira a carga do servidor de IA (Ollama) e se o modelo ainda está na GPU."

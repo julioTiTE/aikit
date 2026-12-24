@@ -3,14 +3,24 @@ using System.Text.Json;
 namespace AiKit.Studio;
 
 /// <summary>Uma rodada de avaliação lida da pasta de resultados do AiKit.Eval.</summary>
-/// <param name="Kind">"revisor" (nota = F1), "assistente" (nota = taxa de acerto) ou "ferramentas" (nota = acerto do function calling).</param>
+/// <param name="Kind">"revisor" (nota = F1), "assistente" (taxa de acerto), "ferramentas" (acerto do function calling), "agentes" ou "ataques".</param>
+/// <param name="Suite">Arquivo de casos (ex.: "ataques/agente"). Relatórios anteriores à 0.19 não trazem: vale o tipo.</param>
+/// <param name="Experiment">Rodada com opção "só desta vez" (outro modelo, parte dos casos…): aparece no Studio, mas não vira métrica.</param>
 public sealed record EvalRun(
     string Kind, DateTimeOffset Date, string? Model, string? Set, double Score,
-    double? Precision, double? Recall, double? MeanMs, int? Total, string File);
+    double? Precision, double? Recall, double? MeanMs, int? Total, string File,
+    string Suite = "", bool Experiment = false);
 
-/// <summary>Lê os relatórios .json do AiKit.Eval (revisor-*.json e avaliacao-*.json) para os gráficos do Studio.</summary>
+/// <summary>Lê os relatórios .json do AiKit.Eval (revisor-*.json, avaliacao-*.json, ferramentas-*…) para o Studio e a métrica aikit.eval.score.</summary>
 public static class StudioEvals
 {
+    /// <summary>Lê uma ou mais pastas separadas por ";" (caminho relativo parte da raiz do sistema).</summary>
+    public static IReadOnlyList<EvalRun> ReadAll(string? folders, string root) =>
+        (folders ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .SelectMany(f => Read(Path.Combine(root, f)))
+            .OrderBy(r => r.Date)
+            .ToList();
+
     public static IReadOnlyList<EvalRun> Read(string? folder, int max = 200)
     {
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return [];
@@ -23,6 +33,7 @@ public static class StudioEvals
                      : name.StartsWith("avaliacao-", StringComparison.OrdinalIgnoreCase) ? "assistente"
                      : name.StartsWith("ferramentas-", StringComparison.OrdinalIgnoreCase) ? "ferramentas"
                      : name.StartsWith("agentes-", StringComparison.OrdinalIgnoreCase) ? "agentes"
+                     : name.StartsWith("ataques-", StringComparison.OrdinalIgnoreCase) ? "ataques"
                      : null;
             if (kind is null) continue;
 
@@ -42,6 +53,14 @@ public static class StudioEvals
 
     public static EvalRun? Parse(string kind, JsonElement root, string file)
     {
+        var suite = Get(root, "suite") is { ValueKind: JsonValueKind.String } s && s.GetString() is { Length: > 0 } nome ? nome : kind;
+        // Relatório de ataques com a defesa desligada (inclusive os antigos): comparação, nunca a nota oficial
+        var experimento = Get(root, "experimento") is { ValueKind: JsonValueKind.True } || Get(root, "defesa") is { ValueKind: JsonValueKind.False };
+        return ParseScore(kind, root, file) is { } run ? run with { Suite = suite, Experiment = experimento } : null;
+    }
+
+    private static EvalRun? ParseScore(string kind, JsonElement root, string file)
+    {
         var date = Get(root, "data") is { ValueKind: JsonValueKind.String } d && d.TryGetDateTimeOffset(out var dt) ? dt : (DateTimeOffset?)null;
         if (date is null) return null;
 
@@ -56,7 +75,7 @@ public static class StudioEvals
                 casos is { ValueKind: JsonValueKind.Array } c ? c.GetArrayLength() : null, file);
         }
 
-        if (kind is "ferramentas" or "agentes")
+        if (kind is "ferramentas" or "agentes" or "ataques")
         {
             var casos = Get(root, "casos");
             return new EvalRun(kind, date.Value, model, set, Num(root, "acerto") ?? 0, null, null, Num(root, "mediaMs"),

@@ -6,7 +6,7 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.18.0)
+## O que já existe (até a 0.19.0)
 
 | Pacote | O que faz |
 |---|---|
@@ -21,6 +21,7 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 | `AiKit.Sqs` + `infra/terraform` | Fila no Amazon SQS/LocalStack, infraestrutura em Terraform (0.15) |
 | Memória do agente + `AiKit.Agents.Framework` | Memória de longo prazo e fluxos duráveis com checkpoint (Microsoft Agent Framework) (0.16) |
 | `AiKit.Graph` + `AiKit.Graph.Neo4j` | GraphRAG: grafo do sistema (SQL, C# via Roslyn, Razor, JSON) e "o que quebra se eu mudar X?" (0.17) |
+| LangFuse + alertas de qualidade | Traces no LangFuse e alerta quando a nota do eval cai (0.19) |
 | Segurança de IA (`AiKit.Core`) | Defesa contra injeção de prompt e cota de tokens por usuário (0.18) |
 | `AiKit.Mcp` | Servidor MCP com as mesmas ferramentas (Claude, Cursor, Copilot) |
 | `AiKit.Observability` | OpenTelemetry → Jaeger, Prometheus, Grafana |
@@ -105,9 +106,14 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
   (qwen2.5:7b, 22/12/2026; conjuntos pequenos, 9 e 7 casos). Nota mínima de 90% para ataques,
   ferramentas e agentes. As ferramentas do grafo seguem só com relatório (86% na medição de 22/12/2026).
 
-### ⏳ R6 · Observabilidade de IA: LangFuse + alertas de qualidade (0.19)
-- LangFuse mostra qualidade de LLM (notas, custo, versões de prompt, datasets); entra como destino OTLP no coletor,
-  com o mesmo filtro LGPD. Regras de alerta no Prometheus (aprovação baixa, 👎, p95). Nota do eval como métrica.
+### ✅ R6 · Observabilidade de IA: LangFuse + alertas de qualidade (0.19)
+- **LangFuse** como destino OTLP do coletor (`-Com langfuse`, profile em `deploy/observability`), na mesma linha de traces:
+  o filtro LGPD vale para ele, e o CI prova mandando um trace com conteúdo proibido. Mostra modelo, tokens e tempo.
+- **Nota do eval como métrica** (`aikit.eval.score`): o sistema publica a última nota de cada conjunto, lida da pasta da
+  aba Evals. Experimentos (`--modelo`, `--so`, `--sem-defesa`…) não contam.
+- **Alertas no Prometheus** (`alertas.yml`, com testes): F1 do revisor < 85%; ferramentas, agentes e ataques < 90%;
+  aprovação baixa, 👎 e p95 do modelo. Aparecem no Prometheus e no Grafana; aviso por e-mail ou Teams pede um Alertmanager.
+- Fica para depois: notas do eval, versões de prompt e datasets dentro do LangFuse (exigem a API própria dele).
 
 ### ⏳ R7 · gRPC (0.20)
 - RPC binário (Protobuf sobre HTTP/2) com contrato tipado, para serviços internos. `AiKit.Grpc` expõe o assistente e as

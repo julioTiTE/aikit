@@ -68,6 +68,11 @@ if (opts.Embeddings is not null && opts.Base is null)
 var perguntasPath = Path.GetFullPath(opts.Revisor ?? opts.Ferramentas ?? opts.Agentes ?? opts.Ataques ?? opts.Grafo ?? opts.Perguntas);
 var saida = Path.GetFullPath(opts.Saida ?? Path.Combine(Path.GetDirectoryName(perguntasPath)!, "resultados"));
 
+Gravacao.Suite = Gravacao.SuiteDe(perguntasPath);
+// Opções "só nesta rodada" são teste: o relatório sai igual, mas a nota não vira métrica nem alerta
+Gravacao.Experimento = opts.So is not null || opts.SemDefesa || opts.SemMemoria || opts.Modelo is not null || opts.Temperatura is not null
+    || opts.TopK is not null || opts.Prompt is not null || opts.Lembrete is not null || opts.Embeddings is not null || opts.Busca is not null;
+
 // Modo grafo: sem modelo (determinístico), não precisa da configuração de IA do sistema
 if (opts.Grafo is not null)
     return await AvaliacaoGrafo.RodarAsync(perguntasPath, opts.Root, saida, opts.So, opts.Min,
@@ -277,7 +282,7 @@ if (ultimo is not null)
 }
 
 var nome = $"avaliacao-{rodada.Data:yyyyMMdd-HHmmss}";
-await File.WriteAllTextAsync(Path.Combine(saida, nome + ".json"), JsonSerializer.Serialize(rodada, Relatorio.Json));
+await Gravacao.JsonAsync(Path.Combine(saida, nome + ".json"), rodada, Relatorio.Json);
 await File.WriteAllTextAsync(Path.Combine(saida, nome + ".md"), Relatorio.Markdown(rodada, anterior));
 
 Console.WriteLine();

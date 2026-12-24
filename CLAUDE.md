@@ -23,7 +23,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `src/AiKit.Observability`: OpenTelemetry (OTLP) em uma linha (`AddAiKitObservability`). Fonte e medidor "AiKit" em `AiKitTelemetry` (AiKit.Core).
 - `deploy/helm/aikit` + `deploy/kind/cluster.yaml` + `scripts/kind.ps1`: Kubernetes de laboratório (2 réplicas, Redis/PostgreSQL opcionais); testado no `kubernetes.yml`.
 - `infra/terraform`: SQS + DLQ, alarme → SNS, IAM de menor privilégio; testado no `terraform.yml` (fmt, validate, tflint, checkov, apply no LocalStack 4.14.0).
-- `deploy/observability`: pilha local (coletor com filtro LGPD, Jaeger, Prometheus, Grafana com painel); testada no `observabilidade.yml`.
+- `deploy/observability`: pilha local (coletor com filtro LGPD, Jaeger, Prometheus, Grafana com painel); testada no `observabilidade.yml`. LangFuse opcional (`langfuse.env`, sempre na mesma linha de traces, depois do filtro). Alertas de qualidade em `alertas.yml` (mínimos iguais aos do `eval.yml`; testes em `alertas.teste.yml`); a nota vem do `EvalMetrics` (AiKit.Studio).
 - `src/AiKit.Studio`: painel de administração embutido (`/aikit/studio`): status, assistente e feedback, ferramentas, agentes (trilhas, propostas, taxa de aprovação via `IAgentActivity`), revisor, evals. Tela em `Assets/` (HTML/CSS/JS puro, recurso embutido).
 - `tools/AiKit.Eval`: avaliação do assistente (`--perguntas`), do revisor (`--revisor`), de ferramentas, agentes, ataques (`--ataques`; ao agente, `--agentes exemplos/ataques/agente.json`) e do grafo (`--grafo`, sem IA, no CI); exemplos públicos em `exemplos/`.
 - `tools/AiKit.Worker`: worker de indexação separado (RabbitMQ + pgvector); sem fila externa, a API é o worker.
