@@ -23,6 +23,7 @@
     <Project Path="samples/AiKit.Sample.GrpcClient/AiKit.Sample.GrpcClient.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/AiKit.CodeReview/AiKit.CodeReview.csproj" />
     <Project Path="tools/AiKit.Eval/AiKit.Eval.csproj" />
     <Project Path="tools/AiKit.Gateway/AiKit.Gateway.csproj" />
     <Project Path="tools/AiKit.Worker/AiKit.Worker.csproj" />

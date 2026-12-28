@@ -871,6 +871,24 @@ Depois, é só colocar o `.mp4`, `.mp3`, `.m4a`, `.wav`… na mesma pasta dos do
 - **Vídeo longo com fila externa:** o RabbitMQ devolve o pedido à fila se o worker passar de 30 min sem confirmar (padrão
   dele). Divida o vídeo, use um modelo menor ou aumente o `consumer_timeout`.
 
+## 4.12 Revisor de código nos PRs (`tools/AiKit.CodeReview`)
+
+Coloque a etiqueta **`revisar-ia`** num PR: um modelo local, rodando no próprio GitHub Actions, lê o diff e comenta nas linhas.
+Não custa por token e o código não sai do GitHub. Ele só comenta: não aprova, não reprova e não faz merge.
+
+Um modelo pequeno erra bastante quando opina livremente. Por isso o código confere cada apontamento: o tipo precisa ser um dos
+nove conhecidos (SQL montado com texto, segredo, dado pessoal em log, `catch` vazio, `.Result`…), a linha nova precisa ter o
+indício daquele tipo e uma segunda leitura precisa confirmar. O que o CodeQL já achou na mesma linha não se repete.
+
+```bash
+git diff main... > pr.diff
+dotnet run --project tools/AiKit.CodeReview -- --diff pr.diff          # só mostra; não publica nada
+dotnet run --project tools/AiKit.CodeReview -- --avaliar tools/AiKit.CodeReview/exemplos/casos.json
+```
+
+**"Nenhum ponto" não é "sem defeito":** ele vê um trecho por vez e deixa passar parte dos problemas (medição no
+[roteiro](docs/ROTEIRO.md)). Trecho que não deu tempo de ler aparece no resumo da execução.
+
 ## 5. Roteiro: um piloto por sistema
 
 | # | Sistema | Funcionalidade | Usa do kit | Risco LGPD |
@@ -882,7 +900,7 @@ Depois, é só colocar o `.mp4`, `.mp3`, `.m4a`, `.wav`… na mesma pasta dos do
 | 5 | **SIVA/SH0882** | Servidor **MCP** em C# expondo consultas SIGA (somente leitura) para agentes | Core + MCP | Médio |
 
 Próximas evoluções do kit (Kubernetes, Redis, filas, Terraform, memória de longo prazo, GraphRAG, gRPC,
-Whisper, revisor de código, segurança de IA): veja [docs/ROTEIRO.md](docs/ROTEIRO.md).
+Whisper, segurança de IA): veja [docs/ROTEIRO.md](docs/ROTEIRO.md).
 
 ---
 

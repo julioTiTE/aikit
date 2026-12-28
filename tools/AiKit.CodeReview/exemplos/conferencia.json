@@ -1,0 +1,48 @@
+{
+  // Segundo conjunto, escrito ANTES de medir e que não serve para ajustar o prompt: mostra se o ajuste vale fora dos casos.json.
+  // Ao mexer no revisor por causa de um caso daqui, mova o caso para casos.json e escreva outro no lugar.
+  "nome": "Revisor de código (conferência)",
+  "casos": [
+    { "id": "c-sql-js", "arquivo": "api/busca.js",
+      "linhas": [ " app.get('/fichas', async (req, res) => {", "+  const linhas = await db.query(`SELECT * FROM fichas WHERE unidade = '${req.query.unidade}'`);", "   res.json(linhas);", " });" ],
+      "defeitos": [ { "tipos": [ "injecao_sql" ], "linha": "SELECT" } ] },
+    { "id": "c-senha-conexao", "arquivo": "src/Dados/Contexto.cs",
+      "linhas": [ " protected override void OnConfiguring(DbContextOptionsBuilder o)", " {", "+    o.UseNpgsql(\"Host=banco-exemplo;Database=agenda;Username=app;Password=Tr0c4r!2026\");", " }" ],
+      "defeitos": [ { "tipos": [ "segredo_no_codigo" ], "linha": "Password" } ] },
+    { "id": "c-telefone-log", "arquivo": "src/Avisos/Sms.cs",
+      "linhas": [ " public async Task EnviarAsync(Contato contato, string texto)", " {", "     await _gateway.EnviarAsync(contato.Telefone, texto);", "+    _logger.LogInformation($\"SMS enviado para {contato.Nome} ({contato.Telefone}): {texto}\");", " }" ],
+      "defeitos": [ { "tipos": [ "dado_pessoal_em_log" ], "linha": "SMS enviado" } ] },
+    { "id": "c-catch-js", "arquivo": "wwwroot/envio.js",
+      "linhas": [ "+async function salvar(ficha) {", "+  try {", "+    await fetch('/api/fichas', { method: 'POST', body: JSON.stringify(ficha) });", "+  } catch (e) {", "+  }", "+  mostrarAviso('Ficha salva.');", "+}" ],
+      "defeitos": [ { "tipos": [ "excecao_engolida" ], "linha": "catch" } ] },
+    { "id": "c-ou-trocado", "arquivo": "src/Agenda/Regras.cs",
+      "linhas": [ " public bool DataValida(DateOnly data, DateOnly hoje)", " {", "-    return data >= hoje && data <= hoje.AddDays(90);", "+    return data >= hoje || data <= hoje.AddDays(90);", " }" ],
+      "defeitos": [ { "tipos": [ "condicao_errada" ], "linha": "||" } ] },
+    { "id": "c-wait", "arquivo": "src/Fila/Publicador.cs",
+      "linhas": [ " public void Publicar(Pedido p)", " {", "+    _fila.EnviarAsync(p).Wait();", " }" ],
+      "defeitos": [ { "tipos": [ "async_bloqueante" ], "linha": ".Wait()" } ] },
+    { "id": "c-conexao-aberta", "arquivo": "src/Dados/Saude.cs",
+      "linhas": [ "+public async Task<bool> BancoNoArAsync()", "+{", "+    var conexao = new NpgsqlConnection(_texto);", "+    await conexao.OpenAsync();", "+    return conexao.State == ConnectionState.Open;", "+}" ],
+      "defeitos": [ { "tipos": [ "recurso_nao_liberado" ], "linha": "new NpgsqlConnection" } ] },
+    { "id": "c-lista-estatica", "arquivo": "src/Web/Visitas.cs",
+      "linhas": [ " // uma instância para todas as requisições", " public sealed class Visitas", " {", "+    private readonly List<string> _rotas = new();", "+    public void Registrar(string rota) => _rotas.Add(rota);", " }" ],
+      "defeitos": [ { "tipos": [ "concorrencia" ], "linha": "_rotas" } ] },
+
+    { "id": "c-ok-ef", "arquivo": "src/Fichas/Consulta.cs",
+      "linhas": [ "+    return await _db.Fichas.Where(f => f.Unidade == unidade && f.Ativa).OrderBy(f => f.Codigo).ToListAsync(ct);" ] },
+    { "id": "c-ok-log-tipo", "arquivo": "src/Agente/Execucao.cs",
+      "linhas": [ " catch (Exception ex)", " {", "+    log.LogError(\"Ação {Acao} falhou ({Tipo})\", acao.Nome, ex.GetType().Name);", "+    return Resultado.Falhou(\"Não consegui executar. Tente de novo.\");", " }" ] },
+    { "id": "c-ok-lock", "arquivo": "src/Web/Visitas.cs",
+      "linhas": [ "+    private readonly ConcurrentDictionary<string, int> _rotas = new();", "+    public void Registrar(string rota) => _rotas.AddOrUpdate(rota, 1, (_, n) => n + 1);" ] },
+    { "id": "c-ok-validacao", "arquivo": "src/Agenda/Regras.cs",
+      "linhas": [ "+    if (string.IsNullOrWhiteSpace(unidade)) return \"Informe a unidade.\";", "+    if (data < hoje) return \"A data já passou.\";", "+    return null;" ] },
+    { "id": "c-ok-config", "arquivo": "src/Dados/Registro.cs",
+      "linhas": [ "+    var conexao = configuration.GetConnectionString(\"Agenda\");", "+    if (string.IsNullOrEmpty(conexao)) throw new InvalidOperationException(\"Defina ConnectionStrings:Agenda por variável de ambiente.\");", "+    services.AddNpgsqlDataSource(conexao);" ] },
+    { "id": "c-ok-stream", "arquivo": "src/Arquivos/Copia.cs",
+      "linhas": [ "+    await using var origem = File.OpenRead(de);", "+    await using var destino = File.Create(para);", "+    await origem.CopyToAsync(destino, ct);" ] },
+    { "id": "c-ok-cancelamento", "arquivo": "src/Fila/Consumidor.cs",
+      "linhas": [ "     try { await Task.Delay(espera, ct); }", "+    catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }" ] },
+    { "id": "c-ok-python", "arquivo": "scripts/gerar.py",
+      "linhas": [ "+with open(caminho, encoding='utf-8') as f:", "+    dados = json.load(f)", "+total = sum(item.get('valor', 0) for item in dados)" ] }
+  ]
+}

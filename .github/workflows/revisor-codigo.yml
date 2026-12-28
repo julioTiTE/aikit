@@ -1,0 +1,112 @@
+# Revisor de código (R9): um modelo LOCAL (Ollama no próprio runner) lê o diff do PR e comenta nas linhas.
+# Sem custo por token e sem mandar código para fora do GitHub. Desligado por padrão: só roda no PR com a etiqueta "revisar-ia"
+# (e de novo a cada commit enquanto ela estiver lá) ou na mão, em Actions > Revisor de código > Run workflow.
+# Só comenta: nunca aprova, reprova nem faz merge.
+name: Revisor de código
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Número do PR"
+        required: true
+      modelo:
+        description: "Modelo do Ollama"
+        default: "qwen2.5:7b"
+
+permissions:
+  contents: read
+  checks: read               # saber se o CodeQL deste commit terminou
+  security-events: read      # ler os achados do CodeQL (SARIF)
+  pull-requests: write       # comentar no PR
+
+concurrency:
+  group: revisor-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true   # commit novo: a revisão do anterior não interessa mais
+
+jobs:
+  comentar:
+    # PR de fork recebe token só de leitura e não conseguiria comentar
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.pull_request.labels.*.name, 'revisar-ia') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'revisar-ia') &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number || inputs.pr }}
+      MODELO: ${{ inputs.modelo || 'qwen2.5:7b' }}
+      OLLAMA_MODELS: ${{ github.workspace }}/.ollama-models
+      AiKit__Chat__Provider: Ollama
+      AiKit__Chat__Endpoint: http://localhost:11434
+      AiKit__Chat__Model: ${{ inputs.modelo || 'qwen2.5:7b' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Compilar o revisor
+        run: dotnet build tools/AiKit.CodeReview -c Release
+
+      - name: Diff do PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "commit=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)" >> "$GITHUB_OUTPUT"
+          gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/pr.diff"
+          wc -l "$RUNNER_TEMP/pr.diff"
+
+      - name: Cache do modelo
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.ollama-models
+          key: ollama-${{ env.MODELO }}
+
+      - name: Instalar e subir o Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
+          ollama pull "$MODELO"
+
+      # O CodeQL roda em outro workflow, ao mesmo tempo. Se não terminar em 10 min, a revisão segue e o resumo avisa.
+      - name: Achados do CodeQL (SARIF)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.pr.outputs.commit }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/sarif"
+          pronto=nao
+          for i in $(seq 1 40); do
+            estados=$(gh api "repos/$REPO/commits/$COMMIT/check-runs?per_page=100" --jq '.check_runs[] | select(.name | startswith("analisar")) | .status')
+            if [ -n "$estados" ] && ! echo "$estados" | grep -qv '^completed$'; then pronto=sim; break; fi
+            sleep 15
+          done
+          if [ "$pronto" = nao ]; then echo "O CodeQL não terminou a tempo."; exit 0; fi
+          # A análise mais recente de cada linguagem neste PR
+          gh api "repos/$REPO/code-scanning/analyses?ref=refs/pull/$PR/merge&tool_name=CodeQL&per_page=50" \
+            --jq 'group_by(.category)[] | max_by(.created_at) | .id' |
+          while read -r id; do
+            gh api -H "Accept: application/sarif+json" "repos/$REPO/code-scanning/analyses/$id" > "$RUNNER_TEMP/sarif/$id.sarif"
+          done
+          ls -l "$RUNNER_TEMP/sarif"
+
+      - name: Revisar e comentar
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.pr.outputs.commit }}
+        run: |
+          dotnet run --project tools/AiKit.CodeReview -c Release --no-build -- \
+            --diff "$RUNNER_TEMP/pr.diff" --sarif "$RUNNER_TEMP/sarif" --resumo "$GITHUB_STEP_SUMMARY" \
+            --publicar "$REPO" --pr "$PR" --commit "$COMMIT"

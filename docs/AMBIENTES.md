@@ -125,6 +125,7 @@ Toda tecnologia nova entra **desligada por padrão**. Para ligar há sempre dois
 | Alertas de qualidade (nota do eval, aprovação, 👎, p95) | `obs` | `AiKit:Studio:EvalResultsFolder` + `Observability:Enabled` | aba Evals do Studio e nota mínima no CI | ✅ R6 |
 | gRPC (assistente e ferramentas para outros sistemas) | — (não precisa de Docker; perfil `grpc`) | `AiKit:Grpc:Enabled` + `Keys` (porta 5281) | widget e MCP (é igual nos dois ambientes) | ✅ R7 |
 | Whisper (áudio e vídeo → RAG) | — (não precisa de Docker; modelo com `scripts\whisper.ps1`) | `AiKit:Rag:Whisper:ModelPath` | áudio e vídeo são ignorados; no Windows não precisa de ffmpeg | ✅ R8 |
+| Revisor de código (PR) | — (roda no GitHub Actions; na mão, só com o Ollama) | etiqueta `revisar-ia` no PR | sem a etiqueta, nada roda | ✅ R9 |
 
 O plano completo de cada rodada está em [ROTEIRO.md](ROTEIRO.md).
 
