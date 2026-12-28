@@ -134,7 +134,9 @@ public sealed class AssistantIndexer(
 
             foreach (var r in files)
             {
-                if (r.LooksScanned)
+                if (r.Error is not null)
+                    log.LogWarning("Assistente IA: {Arquivo} não foi lido: {Motivo}", r.File, r.Error);
+                else if (r.LooksScanned)
                     log.LogWarning("Assistente IA: {Arquivo} não tem texto extraível (PDF escaneado?). Precisa de OCR.", r.File);
                 else if (r.Indexed > 0)
                     log.LogInformation("Assistente IA: {Arquivo} indexado ({Novas} de {Total} partes)", r.File, r.Indexed, r.Parts);

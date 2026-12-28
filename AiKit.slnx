@@ -3,6 +3,7 @@
     <Project Path="src/AiKit.Core/AiKit.Core.csproj" />
     <Project Path="src/AiKit.RabbitMQ/AiKit.RabbitMQ.csproj" />
     <Project Path="src/AiKit.Rag/AiKit.Rag.csproj" />
+    <Project Path="src/AiKit.Rag.Whisper/AiKit.Rag.Whisper.csproj" />
     <Project Path="src/AiKit.Extract/AiKit.Extract.csproj" />
     <Project Path="src/AiKit.AspNetCore/AiKit.AspNetCore.csproj" />
     <Project Path="src/AiKit.Mcp/AiKit.Mcp.csproj" />

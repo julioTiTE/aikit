@@ -21,7 +21,7 @@ jobs:
         shell: powershell
         run: |
           $erros = $null
-          foreach ($s in "aikit.ps1", "kind.ps1") {
+          foreach ($s in "aikit.ps1", "kind.ps1", "whisper.ps1") {
             [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\$s", [ref]$null, [ref]$erros) | Out-Null
             if ($erros.Count) { $erros; exit 1 }
             "$s sem erros de sintaxe"

@@ -25,6 +25,7 @@ on:
       - "src/AiKit.Agents/**"
       - "src/AiKit.Graph/**"
       - "src/AiKit.Core/Security/**"
+      - "src/AiKit.Core/LostToolCallChatClient.cs"
       - "src/AiKit.Rag/RagService.cs"
       - "Directory.Packages.props"   # versão nova de pacote de IA também passa pelo eval
 

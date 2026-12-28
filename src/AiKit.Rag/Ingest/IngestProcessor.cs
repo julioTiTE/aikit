@@ -27,7 +27,9 @@ public sealed class IngestProcessor(RagService rag, IIngestQueue queue, IOptions
             else if (job.FilePath is not null)
             {
                 var path = AllowedPath(job.FilePath);
-                var report = await rag.IngestFileAsync(path, skipExisting: false, ct);
+                IngestReport report;
+                try { report = await rag.IngestFileAsync(path, skipExisting: false, ct); }
+                catch (DocumentUnreadableException ex) { throw new IngestRejectedException(ex.Message); }   // repetir não resolve
                 log.LogInformation("Fila de indexação: pedido {Id} indexado ({Partes} partes, {Vazias} vazias, tentativa {Tentativa}).",
                     job.Id, report.Indexed, report.Empty, job.Attempt);
             }
@@ -74,8 +76,8 @@ public sealed class IngestProcessor(RagService rag, IIngestQueue queue, IOptions
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!full.StartsWith(root, comparison))
             throw new IngestRejectedException("Arquivo fora da pasta permitida.");
-        if (!DocumentLoader.IsSupported(full))
-            throw new IngestRejectedException("Tipo de arquivo não suportado (.pdf, .md, .txt).");
+        if (!rag.IsSupported(full))
+            throw new IngestRejectedException("Tipo de arquivo não suportado (.pdf, .md, .txt; áudio e vídeo com AiKit:Rag:Whisper).");
         if (new FileInfo(full).LinkTarget is not null)
             throw new IngestRejectedException("Link simbólico não é aceito.");
         if (!File.Exists(full))

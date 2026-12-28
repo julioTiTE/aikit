@@ -30,6 +30,9 @@ public sealed class RabbitMqIngestQueue : IIngestQueue, IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>Quanto o desligamento espera os pedidos em andamento terminarem de confirmar (ack) ou mudar de fila.</summary>
+    private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(10);
+
     private readonly RabbitMqIngestOptions _o;
     private readonly IngestOptions _ingest;
     private readonly ILogger _log;
@@ -88,12 +91,26 @@ public sealed class RabbitMqIngestQueue : IIngestQueue, IAsyncDisposable
                 var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 channel.ChannelShutdownAsync += (_, _) => { closed.TrySetResult(); return Task.CompletedTask; };
                 var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += (_, delivery) => HandleAsync(channel, delivery, handler, ct);
-                await channel.BasicConsumeAsync(QueueName, autoAck: false, consumer, ct);
+                var running = new InFlight();
+                consumer.ReceivedAsync += async (_, delivery) =>
+                {
+                    running.Enter();
+                    try { await HandleAsync(channel, delivery, handler, ct); }
+                    finally { running.Exit(); }
+                };
+                var consumerTag = await channel.BasicConsumeAsync(QueueName, autoAck: false, consumer, ct);
 
                 _log.LogInformation("Fila de indexação (rabbitmq): consumindo {Fila} (prefetch {N}).", QueueName, concurrency);
                 wait = TimeSpan.FromSeconds(1);
-                await closed.Task.WaitAsync(ct);   // até cancelar ou o canal/conexão cair
+                try
+                {
+                    await closed.Task.WaitAsync(ct);   // até cancelar ou o canal/conexão cair
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    await DrainAsync(channel, consumerTag, running);
+                    return;
+                }
                 _log.LogWarning("Fila de indexação (rabbitmq): conexão perdida; reconectando…");
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -111,8 +128,45 @@ public sealed class RabbitMqIngestQueue : IIngestQueue, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Desligando: para de receber e espera quem já começou. Fechar o canal antes do ack faria o RabbitMQ entregar
+    /// de novo um pedido já resolvido (e um pedido que já foi para a fila de erros apareceria nas duas filas).
+    /// </summary>
+    private async Task DrainAsync(IChannel channel, string consumerTag, InFlight running)
+    {
+        using var limit = new CancellationTokenSource(DrainTimeout);
+        try
+        {
+            await channel.BasicCancelAsync(consumerTag, noWait: false, limit.Token);
+            await running.WhenEmptyAsync(limit.Token);
+        }
+        catch (Exception ex)
+        {
+            // Sem conexão ou sem tempo: o que ficou sem ack volta para a fila e é indexado de novo (não se perde)
+            _log.LogWarning("Fila de indexação (rabbitmq): desliguei com pedido em andamento ({Tipo}); ele volta para a fila.", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Quantos pedidos estão sendo tratados neste canal.</summary>
+    private sealed class InFlight
+    {
+        private int _count;
+        public void Enter() => Interlocked.Increment(ref _count);
+        public void Exit() => Interlocked.Decrement(ref _count);
+        public async Task WhenEmptyAsync(CancellationToken ct)
+        {
+            while (Volatile.Read(ref _count) > 0) await Task.Delay(20, ct);
+        }
+    }
+
     private async Task HandleAsync(IChannel channel, BasicDeliverEventArgs delivery, Func<IngestJob, CancellationToken, Task> handler, CancellationToken ct)
     {
+        // Chegou durante o desligamento: fica sem ack e o RabbitMQ devolve para a fila quando o canal fechar
+        if (ct.IsCancellationRequested) return;
+
+        // Depois que o trabalho terminou, registrar o resultado (mover, ack) não obedece mais ao "desligar":
+        // cancelar entre a cópia e o ack duplicaria o pedido. Quem limita o tempo é o DrainAsync, fechando o canal.
+        var settle = CancellationToken.None;
         IngestJob? job = null;
         try { job = JsonSerializer.Deserialize<IngestJob>(delivery.Body.Span, Json); }
         catch (JsonException) { }
@@ -120,15 +174,15 @@ public sealed class RabbitMqIngestQueue : IIngestQueue, IAsyncDisposable
         if (job is null)
         {
             // Mensagem ilegível nunca vai dar certo: tira da fila principal (sem repetir) e guarda nos erros
-            await PublishRawAsync(ErrorQueueName, delivery.Body, "MensagemIlegivel", ct);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, ct);
+            await PublishRawAsync(ErrorQueueName, delivery.Body, "MensagemIlegivel", settle);
+            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, settle);
             return;
         }
 
         try
         {
             await handler(job, ct);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, ct);
+            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, settle);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -140,9 +194,9 @@ public sealed class RabbitMqIngestQueue : IIngestQueue, IAsyncDisposable
         {
             var retry = ex is not IngestRejectedException && job.Attempt < _ingest.MaxAttempts;
             // Primeiro a cópia confirmada na outra fila, depois o ack: se cair no meio, o pior caso é repetir
-            if (retry) await PublishAsync(RetryQueueName, job with { Attempt = job.Attempt + 1 }, error: null, ct);
-            else await PublishAsync(ErrorQueueName, job, ex.GetType().Name, ct);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, ct);
+            if (retry) await PublishAsync(RetryQueueName, job with { Attempt = job.Attempt + 1 }, error: null, settle);
+            else await PublishAsync(ErrorQueueName, job, ex.GetType().Name, settle);
+            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, settle);
         }
     }
 

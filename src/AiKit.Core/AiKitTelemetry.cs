@@ -52,6 +52,8 @@ public static class AiKitTelemetry
     // ─────────── ferramentas ───────────
     public static readonly Counter<long> ToolCalls = Meter.CreateCounter<long>("aikit.tool.calls", "{call}",
         "Chamadas de ferramenta, por nome, origem (agente, assistente, mcp, studio) e resultado (ok).");
+    public static readonly Counter<long> LostToolCalls = Meter.CreateCounter<long>("aikit.tool.lost_calls", "{call}",
+        "Respostas vazias do Ollama com ferramentas no pedido (chamada malformada, descartada), por desfecho da repetição (recuperada, vazia).");
     public static readonly Histogram<double> ToolDuration = Timer("tool.duration", "Tempo de uma chamada de ferramenta.");
 
     // ─────────── assistente e busca ───────────

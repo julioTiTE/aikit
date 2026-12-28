@@ -319,7 +319,7 @@ public sealed class AssistantEngine(
         return null;
     }
 
-    /// <summary>"instrutivo.pdf · p. 4" → "Instrutivo, pág. 4"; nomes da configuração têm prioridade.</summary>
+    /// <summary>"instrutivo.pdf · p. 4" → "Instrutivo, pág. 4"; "aula.mp4 · 12:34" → "Aula, minuto 12:34"; nomes da configuração têm prioridade.</summary>
     public static string FriendlyName(string source, IReadOnlyDictionary<string, string>? names)
     {
         var file = source;
@@ -328,7 +328,12 @@ public sealed class AssistantEngine(
         if (cut >= 0)
         {
             file = source[..cut];
-            page = source[(cut + 6)..].Trim();
+            page = "pág. " + source[(cut + 6)..].Trim();
+        }
+        else if (System.Text.RegularExpressions.Regex.Match(source, @" · ((?:\d+:)?\d{2}:\d{2})$") is { Success: true } time)
+        {
+            file = source[..time.Index];
+            page = "minuto " + time.Groups[1].Value;
         }
 
         string name;
@@ -339,7 +344,7 @@ public sealed class AssistantEngine(
             var bare = Path.GetFileNameWithoutExtension(file).Replace('-', ' ').Replace('_', ' ').Trim();
             name = bare.Length == 0 ? file : char.ToUpperInvariant(bare[0]) + bare[1..];
         }
-        return page is null ? name : $"{name}, pág. {page}";
+        return page is null ? name : $"{name}, {page}";
     }
 
     private static string Excerpt(string text)

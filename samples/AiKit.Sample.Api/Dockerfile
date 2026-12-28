@@ -10,6 +10,7 @@ WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props ./
 COPY src/AiKit.Core/AiKit.Core.csproj src/AiKit.Core/
 COPY src/AiKit.Rag/AiKit.Rag.csproj src/AiKit.Rag/
+COPY src/AiKit.Rag.Whisper/AiKit.Rag.Whisper.csproj src/AiKit.Rag.Whisper/
 COPY src/AiKit.Extract/AiKit.Extract.csproj src/AiKit.Extract/
 COPY src/AiKit.AspNetCore/AiKit.AspNetCore.csproj src/AiKit.AspNetCore/
 COPY src/AiKit.Mcp/AiKit.Mcp.csproj src/AiKit.Mcp/
@@ -37,6 +38,9 @@ COPY --from=build /app .
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_gcServer=0
 EXPOSE 8080
+# Áudio e vídeo no RAG (R8), opcional: docker build --build-arg MIDIA=true …  (libgomp: Whisper; ffmpeg: MP3, MP4…)
+ARG MIDIA=false
+RUN if [ "$MIDIA" = "true" ]; then apt-get update && apt-get install -y --no-install-recommends libgomp1 ffmpeg && rm -rf /var/lib/apt/lists/*; fi
 # Usuário sem privilégios que a imagem oficial já traz (não roda como root)
 USER $APP_UID
 ENTRYPOINT ["dotnet", "AiKit.Sample.Api.dll"]

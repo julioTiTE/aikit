@@ -101,7 +101,7 @@ public sealed class SqsIngestQueue : IIngestQueue
 
         if (job is null)
         {
-            await MoveToErrorsAsync(url, message, "MensagemIlegivel", ct);
+            await MoveToErrorsAsync(url, message, "MensagemIlegivel", CancellationToken.None);
             return;
         }
 
@@ -112,7 +112,7 @@ public sealed class SqsIngestQueue : IIngestQueue
         try
         {
             await handler(job, ct);
-            await _sqs.DeleteMessageAsync(url, message.ReceiptHandle, ct);   // o "ack" do SQS
+            await _sqs.DeleteMessageAsync(url, message.ReceiptHandle, CancellationToken.None);   // o "ack" do SQS: o trabalho já foi feito, desligar não cancela
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -120,7 +120,8 @@ public sealed class SqsIngestQueue : IIngestQueue
         }
         catch (IngestRejectedException ex)
         {
-            await MoveToErrorsAsync(url, message, ex.GetType().Name, ct);
+            // Sem o ct: cancelar entre copiar para os erros e apagar deixaria o pedido nas duas filas
+            await MoveToErrorsAsync(url, message, ex.GetType().Name, CancellationToken.None);
         }
         catch (Exception)
         {

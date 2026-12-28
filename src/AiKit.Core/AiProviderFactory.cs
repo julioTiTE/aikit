@@ -16,7 +16,7 @@ public static class AiProviderFactory
 
     public static IChatClient CreateChatClient(ProviderOptions o) => o.Provider switch
     {
-        AiProvider.Ollama => (IChatClient)CreateOllama(o),
+        AiProvider.Ollama => new LostToolCallChatClient(CreateOllama(o)),
         AiProvider.OpenAICompatible => CreateOpenAI(o).GetChatClient(o.Model).AsIChatClient(),
         _ => throw new NotSupportedException($"Provedor não suportado: {o.Provider}")
     };

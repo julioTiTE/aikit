@@ -14,6 +14,7 @@ using AiKit.Redis;
 using AiKit.RabbitMQ;
 using AiKit.Sqs;
 using AiKit.Rag;
+using AiKit.Rag.Whisper;
 using AiKit.Sample.Api;
 using AiKit.Studio;
 using Microsoft.Extensions.AI;
@@ -22,6 +23,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddAiKit(builder.Configuration);
 builder.Services.AddAiKitRag(builder.Configuration);
+// R8: áudio e vídeo da pasta docs/ também viram fonte ("aula.mp4 · 12:34"). Só liga com AiKit__Rag__Whisper__ModelPath
+// (baixe o modelo com scripts\whisper.ps1); depois, POST /api/rag/ingest/pasta.
+builder.Services.AddAiKitRagWhisper(builder.Configuration);
 // Fila de indexação: a API responde 202 na hora e o worker indexa. Padrão: fila em memória e a própria API como
 // worker (escritório). Com AiKit__Ingest__RabbitMQ__ConnectionString: RabbitMQ, e o worker pode ser o tools/AiKit.Worker.
 // Com AiKit__Ingest__Sqs__QueueUrl (ou QueueName): Amazon SQS/LocalStack, filas criadas pelo Terraform (infra/terraform).
@@ -135,11 +139,11 @@ app.MapPost("/api/rag/ingest/fila", async (IngestRequest req, IIngestQueue fila,
 });
 
 // Reindexa a pasta docs/ pela fila: um pedido por arquivo (o worker lê o arquivo: a mensagem leva só o caminho)
-app.MapPost("/api/rag/ingest/pasta", async (IIngestQueue fila, IWebHostEnvironment env, CancellationToken ct) =>
+app.MapPost("/api/rag/ingest/pasta", async (IIngestQueue fila, RagService rag, IWebHostEnvironment env, CancellationToken ct) =>
 {
     var pasta = Path.Combine(env.ContentRootPath, "docs");
     var pedidos = Directory.Exists(pasta)
-        ? Directory.EnumerateFiles(pasta).Where(DocumentLoader.IsSupported).OrderBy(f => f).Select(IngestJob.ForFile).ToList()
+        ? Directory.EnumerateFiles(pasta).Where(rag.IsSupported).OrderBy(f => f).Select(IngestJob.ForFile).ToList()
         : [];
     return await Enfileirar(fila, pedidos, ct);
 });

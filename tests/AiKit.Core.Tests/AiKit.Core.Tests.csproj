@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\src\AiKit.Studio\AiKit.Studio.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Core\AiKit.Core.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Rag\AiKit.Rag.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.Rag.Whisper\AiKit.Rag.Whisper.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Extract\AiKit.Extract.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Observability\AiKit.Observability.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Agents.Postgres\AiKit.Agents.Postgres.csproj" />

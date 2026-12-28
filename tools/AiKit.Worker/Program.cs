@@ -9,6 +9,7 @@ using AiKit.Observability;
 using AiKit.RabbitMQ;
 using AiKit.Sqs;
 using AiKit.Rag;
+using AiKit.Rag.Whisper;
 
 var builder = Host.CreateApplicationBuilder(args);
 var config = builder.Configuration;
@@ -38,6 +39,7 @@ if (string.IsNullOrWhiteSpace(config["AiKit:Rag:ConnectionString"]))
 
 builder.Services.AddAiKit(config);
 builder.Services.AddAiKitRag(config);
+builder.Services.AddAiKitRagWhisper(config);   // áudio e vídeo, se houver AiKit:Rag:Whisper:ModelPath
 builder.Services.AddAiKitIngest(config, o => o.RunWorker = true);   // este processo existe para consumir
 if (sqs) builder.Services.AddAiKitIngestSqs(config);   // mesma regra da API: SQS vence
 else builder.Services.AddAiKitIngestRabbitMq(config);

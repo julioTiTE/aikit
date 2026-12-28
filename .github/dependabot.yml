@@ -20,6 +20,9 @@ updates:
       # Microsoft.Extensions.AI: separados, um sobe sem o outro e a restauração quebra (NU1605)
       microsoft-extensions:
         patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*", "OllamaSharp"]
+      # Biblioteca e binário nativo do Whisper têm de ser da mesma versão
+      whisper:
+        patterns: ["Whisper.net*"]
       testes:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
 
