@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
       - name: Formatação (terraform fmt)
         run: terraform fmt -check -diff -recursive
       - name: Validação (terraform validate)
@@ -64,7 +64,7 @@ jobs:
       TF_VAR_alarme: "false"
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false     # saída "crua" do terraform output (para ler no shell)
       - name: Criar (init + apply)
