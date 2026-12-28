@@ -140,7 +140,7 @@ services:
     restart: unless-stopped
 
   langfuse-clickhouse:
-    image: clickhouse/clickhouse-server:26.3.62.3
+    image: clickhouse/clickhouse-server:26.12.6.9
     profiles: ["langfuse"]
     user: "101:101"
     environment: { CLICKHOUSE_DB: default, CLICKHOUSE_USER: langfuse, CLICKHOUSE_PASSWORD: langfuse }
