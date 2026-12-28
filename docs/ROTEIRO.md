@@ -137,6 +137,9 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 - **Medição** (voz sintética em português, 1min54, 24/12/2026; palavras distintas certas): tiny 94/101, base e small 98/101
   (as 3 que faltam são números escritos em algarismos). Voz sintética é o caso fácil: gravação de sala erra mais.
 - CI: transcrição de verdade com áudio público, MP4 pelo ffmpeg e dentro do container.
+- **Corrigido no caminho** (defeitos antigos que o CI do R8 mostrou): desligar o worker no instante em que um pedido terminava
+  duplicava o pedido (RabbitMQ e SQS); e o Ollama descartava, sem erro, a chamada de ferramenta que o qwen2.5 às vezes escreve
+  com `"arguments": []`, deixando a resposta vazia. Agora o kit repete uma vez com um aviso (`LostToolCallChatClient`).
 - Ficou de fora: separar quem fala (diarização), texto que aparece na tela do vídeo e link que abre o vídeo no minuto.
 
 ### ⏳ R9 · Agente revisor de código

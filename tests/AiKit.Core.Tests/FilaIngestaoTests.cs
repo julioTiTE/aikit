@@ -242,6 +242,31 @@ public class FilaIngestaoTests : IDisposable
         finally { await Apagar(nome, nome + ".espera", nome + ".erros"); }
     }
 
+    /// <summary>O worker é desligado no instante em que o pedido termina: não pode sobrar cópia na fila principal.</summary>
+    [RabbitFact]
+    public async Task RabbitMQ_desligar_logo_depois_do_trabalho_nao_duplica_o_pedido()
+    {
+        var nome = "teste." + Guid.NewGuid().ToString("N")[..8];
+        await using var fila = FilaRabbit(nome, Opcoes(tentativas: 1));
+        try
+        {
+            for (uint i = 1; i <= 20; i++)
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await fila.EnqueueAsync(IngestJob.ForText($"doc{i}.md", "texto"));
+                var falha = i % 2 == 0;
+                await fila.ConsumeAsync((_, _) =>
+                {
+                    cts.Cancel();
+                    return falha ? throw new HttpRequestException("fora") : Task.CompletedTask;
+                }, cts.Token);
+                Assert.Equal(0u, await Mensagens(nome));
+                Assert.Equal(i / 2, await Mensagens(nome + ".erros"));
+            }
+        }
+        finally { await Apagar(nome, nome + ".espera", nome + ".erros"); }
+    }
+
     [RabbitFact]
     public async Task RabbitMQ_dois_workers_dividem_a_fila()
     {

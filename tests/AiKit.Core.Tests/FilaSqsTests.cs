@@ -61,6 +61,48 @@ public class FilaSqsTests
             Assert.NotNull(Assert.Single(services, d => d.ServiceType == typeof(IIngestQueue)).ImplementationFactory);
     }
 
+    /// <summary>SQS dublê: entrega um pedido e, como o de verdade, recusa chamadas com o token já cancelado.</summary>
+    private sealed class SqsDuble(string corpo) : AmazonSQSClient(new Amazon.Runtime.BasicAWSCredentials("x", "x"), new AmazonSQSConfig { ServiceURL = "http://127.0.0.1:1" })
+    {
+        public List<string> Apagadas { get; } = [];
+        public List<string> Copiadas { get; } = [];
+
+        public override Task<ReceiveMessageResponse> ReceiveMessageAsync(ReceiveMessageRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ReceiveMessageResponse { Messages = [new Message { Body = corpo, ReceiptHandle = "r1" }] });
+
+        public override Task<SendMessageResponse> SendMessageAsync(SendMessageRequest request, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Copiadas.Add(request.QueueUrl);
+            return Task.FromResult(new SendMessageResponse());
+        }
+
+        public override Task<DeleteMessageResponse> DeleteMessageAsync(string queueUrl, string receiptHandle, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Apagadas.Add(receiptHandle);
+            return Task.FromResult(new DeleteMessageResponse());
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Desligar_logo_depois_do_trabalho_ainda_apaga_o_pedido(bool recusado)
+    {
+        using var sqs = new SqsDuble(System.Text.Json.JsonSerializer.Serialize(IngestJob.ForText("a.md", "texto"),
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+        var fila = new SqsIngestQueue(sqs, Options.Create(new SqsIngestOptions { QueueUrl = "http://f", DeadLetterQueueUrl = "http://erros" }),
+            Opcoes(), NullLogger<SqsIngestQueue>.Instance);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await fila.ConsumeAsync((_, _) =>
+        {
+            cts.Cancel();
+            return recusado ? throw new IngestRejectedException("fora da pasta") : Task.CompletedTask;
+        }, cts.Token);
+
+        Assert.Equal(["r1"], sqs.Apagadas);
+        Assert.Equal(recusado ? 1 : 0, sqs.Copiadas.Count);
+    }
+
     // ─────────── SQS de verdade (ElasticMQ no CI) ───────────
 
     private static string Endereco => Environment.GetEnvironmentVariable("AIKIT_TEST_SQS")!;
