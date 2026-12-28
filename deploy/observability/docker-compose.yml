@@ -125,7 +125,7 @@ services:
     restart: unless-stopped
 
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.104.0
+    image: langfuse/langfuse-worker:4.105.0
     profiles: ["langfuse"]
     depends_on: *langfuse-depende
     environment: *langfuse-ambiente
