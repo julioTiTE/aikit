@@ -140,12 +140,14 @@ services:
     restart: unless-stopped
 
   langfuse-clickhouse:
-    image: clickhouse/clickhouse-server:26.3.62.3
+    image: clickhouse/clickhouse-server:26.12.7.8
     profiles: ["langfuse"]
     user: "101:101"
     environment: { CLICKHOUSE_DB: default, CLICKHOUSE_USER: langfuse, CLICKHOUSE_PASSWORD: langfuse }
     volumes: ["langfuse-clickhouse:/var/lib/clickhouse"]
-    healthcheck: { test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:8123/ping || exit 1"], interval: 5s, timeout: 5s, retries: 20 }
+    # A imagem não tem shell nem wget desde a 26.12: quem confere é o próprio cliente do ClickHouse.
+    # Pelo nome na rede, e não 127.0.0.1: ali responde também o servidor provisório da primeira subida
+    healthcheck: { test: ["CMD", "/usr/bin/clickhouse", "client", "--host", "langfuse-clickhouse", "--user", "langfuse", "--password", "langfuse", "--query", "SELECT 1"], interval: 5s, timeout: 5s, retries: 20 }
     restart: unless-stopped
 
   langfuse-redis:
