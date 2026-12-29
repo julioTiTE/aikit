@@ -61,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
 
@@ -107,7 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v4   # para o cliente gRPC de exemplo
+      - uses: actions/setup-dotnet@v6   # para o cliente gRPC de exemplo
         with:
           dotnet-version: "10.0.x"
       - name: Construir a imagem do exemplo
