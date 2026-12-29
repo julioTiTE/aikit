@@ -151,7 +151,7 @@ services:
     restart: unless-stopped
 
   langfuse-redis:
-    image: redis:7.4-alpine
+    image: redis:8.12-alpine
     profiles: ["langfuse"]
     command: ["redis-server", "--requirepass", "langfuse", "--maxmemory-policy", "noeviction"]
     healthcheck: { test: ["CMD", "redis-cli", "-a", "langfuse", "--no-auth-warning", "ping"], interval: 3s, timeout: 5s, retries: 20 }
