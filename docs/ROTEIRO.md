@@ -142,9 +142,17 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
   com `"arguments": []`, deixando a resposta vazia. Agora o kit repete uma vez com um aviso (`LostToolCallChatClient`).
 - Ficou de fora: separar quem fala (diarização), texto que aparece na tela do vídeo e link que abre o vídeo no minuto.
 
-### ⏳ R9 · Agente revisor de código
-- PR → `revisor-codigo.yml` → `tools/AiKit.CodeReview` (diff + SARIF do CodeQL) → comentários nas linhas pela API do
-  GitHub. Modelo: Ollama no runner ou API com secret. Eval com PRs antigos de defeitos conhecidos.
+### ✅ R9 · Agente revisor de código
+- PR com a etiqueta `revisar-ia` → `revisor-codigo.yml` → `tools/AiKit.CodeReview` (diff + SARIF do CodeQL) → comentários nas
+  linhas. Modelo local no runner (qwen2.5:7b): sem custo por token e o código não sai do GitHub.
+- **A IA aponta, o código confere**: nove tipos de defeito, resposta em JSON Schema com o número da linha, indício mínimo do
+  tipo numa linha nova e uma segunda leitura. Só comenta; não aprova, não reprova e não repete comentário a cada commit.
+- **O que aprendemos medindo**: pedir para o modelo copiar o código deu 67% de precisão e 50% de cobertura (as aspas quebravam
+  o JSON). Com linha numerada e indício: 100% e 75%. No conjunto de conferência, que não serviu para ajustar: 100% e 63%
+  (28/12/2026; 22 e 16 casos fictícios, conjuntos pequenos).
+- **Limites**: vê um trecho por vez (até 80 linhas), sem o resto do arquivo; perde concorrência e parte dos dados pessoais em
+  log. "Nenhum ponto" não quer dizer "sem defeito".
+- Ficou de fora: modelo pago por API (basta trocar `AiKit:Chat`, mas o código sairia do GitHub) e sugestão de correção pronta.
 
 ### Extras
 - **Reranker** (cross-encoder) depois da busca híbrida, medido no eval.

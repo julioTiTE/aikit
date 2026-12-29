@@ -20,6 +20,7 @@ on:
       - "src/AiKit.AspNetCore/FactChecker.cs"
       - "src/AiKit.AspNetCore/FormReviewer.cs"
       - "tools/AiKit.Eval/**"
+      - "tools/AiKit.CodeReview/**"
       - "src/AiKit.AspNetCore/AssistantTools.cs"
       - "src/AiKit.AspNetCore/AssistantEngine.cs"
       - "src/AiKit.Agents/**"
@@ -58,7 +59,9 @@ jobs:
       # Separado do eval de propósito: se falhar aqui, o código não compilou (ex.: pacote); não é a IA que piorou
       - name: Compilar o avaliador
         id: compilar
-        run: dotnet build tools/AiKit.Eval -c Release
+        run: |
+          dotnet build tools/AiKit.Eval -c Release
+          dotnet build tools/AiKit.CodeReview -c Release
 
       - name: Cache do modelo
         uses: actions/cache@v6
@@ -130,6 +133,19 @@ jobs:
             --root tools/AiKit.Eval/exemplos/ferramentas \
             --ferramentas tools/AiKit.Eval/exemplos/ferramentas/grafo.json \
             --saida resultados/grafo
+
+      # Revisor de código (R9): comentário errado cansa quem lê, então a precisão tem mínimo mais alto que a cobertura
+      - name: Eval do revisor de código
+        if: ${{ !cancelled() && steps.compilar.outcome == 'success' && steps.ollama.outcome == 'success' }}
+        run: |
+          falhou=0
+          for conjunto in casos conferencia; do
+            dotnet run --project tools/AiKit.CodeReview -c Release --no-build -- \
+              --avaliar "tools/AiKit.CodeReview/exemplos/$conjunto.json" --saida "resultados/codigo-$conjunto" \
+              --min-precisao 85 --min-cobertura 50 || falhou=1
+          done
+          exit $falhou
+
       - name: Relatório na página da execução
         if: always()
         run: |
@@ -139,7 +155,7 @@ jobs:
           done
           f=$(ls resultados/grafo/ferramentas-*.md 2>/dev/null | tail -1)
           if [ -n "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
-          for f in resultados/ataques/*.md; do if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi; done
+          for f in resultados/ataques/*.md resultados/codigo-*/*.md; do if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi; done
           ls resultados/*.md >/dev/null 2>&1 || tail -50 ollama.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guardar relatório
