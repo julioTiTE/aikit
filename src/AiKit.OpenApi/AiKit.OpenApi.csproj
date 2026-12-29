@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AiKit.OpenApi</PackageId>
+    <Description>Contrato OpenAPI 3.1 das rotas HTTP do AiKit (assistente, agentes, revisor, grafo e Studio), gerado das rotas reais: tipos, erros padronizados (Problem Details) e autenticação. /openapi.json para gerar clientes e /swagger para explorar. Desligado por padrão.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <!-- Só a tela (HTML/JS dentro da DLL, sem CDN: funciona sem internet). Quem gera o contrato é o pacote acima -->
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AiKit.AspNetCore\AiKit.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

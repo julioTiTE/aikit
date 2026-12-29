@@ -179,25 +179,22 @@ public static class GraphEndpointExtensions
     {
         var o = app.ServiceProvider.GetRequiredService<IOptions<GraphOptions>>().Value;
         if (!o.Enabled) return app;
-        var group = app.MapGroup(o.RoutePrefix);
-        if (o.Policy is { Length: > 0 } policy) group.RequireAuthorization(policy);
-        else group.AddEndpointFilter(async (ctx, next) => IsLocal(ctx.HttpContext)
-            ? await next(ctx)
-            : Results.Json(new { erro = "Grafo sem política de acesso: só abre na própria máquina. Configure AiKit:Graph:Policy." }, statusCode: StatusCodes.Status403Forbidden));
+        var group = app.MapGroup(o.RoutePrefix).WithTags("Grafo")
+            .Protect(o.Policy, "Grafo sem política de acesso: só abre na própria máquina. Configure AiKit:Graph:Policy.");
 
         group.MapGet("/status", async (IKnowledgeGraph g, GraphState s, CancellationToken ct) =>
         {
             var st = await g.StatsAsync(ct);
-            return Results.Ok(new { pronto = s.Ready, erro = s.Error, itens = st.Nodes, relacoes = st.Edges, tipos = st.Kinds, montadoEm = st.BuiltAt, arquivos = s.Files, descartadas = s.Dropped });
-        });
+            return Results.Ok(new GraphStatusResponse(s.Ready, s.Error, st.Nodes, st.Edges, st.Kinds, st.BuiltAt, s.Files, s.Dropped));
+        }).Produces<GraphStatusResponse>().Operation("grafoStatus", "Situação do grafo e quantos itens tem");
 
         group.MapGet("/buscar", async (string? q, IKnowledgeGraph g, GraphState s, CancellationToken ct) =>
         {
             if (!s.Ready) return NotReady(s);
             var found = await g.SearchAsync(GraphTerms.Of(q), 30, ct);
             GraphQueries.Count("buscar", found.Count == 0 ? "nao_encontrado" : "ok");
-            return Results.Ok(found.Select(Dto));
-        });
+            return Results.Ok(found.Select(GraphItem.From));
+        }).Produces<IReadOnlyList<GraphItem>>().Fails(503).Operation("grafoBuscar", "Procura itens pelo nome (até 30)");
 
         group.MapGet("/impacto", async (string? alvo, int? profundidade, IKnowledgeGraph g, GraphState s, CancellationToken ct) =>
         {
@@ -207,15 +204,13 @@ public static class GraphEndpointExtensions
             if (m.Node is null) return NotFound("impacto", m, alvo);
             var r = await q.ImpactAsync(m.Node, profundidade ?? o.MaxDepth, o.MaxItems, ct);
             GraphQueries.Count("impacto", "ok");
-            return Results.Ok(new
-            {
-                alvo = Dto(r.Target),
-                itens = r.Items.Select(i => new { no = Dto(i.Node), nivel = i.Depth, caminho = i.Path.Select(p => new { tipo = p.Kind, via = p.Via }) }),
-                cortado = r.Truncated,
-                profundidade = r.MaxDepth,
-                texto = GraphQueries.Text(r),
-            });
-        });
+            return Results.Ok(new GraphImpactResponse(
+                GraphItem.From(r.Target),
+                [.. r.Items.Select(i => new GraphImpactItem(GraphItem.From(i.Node), i.Depth, [.. i.Path.Select(p => new GraphPathStep(p.Kind, p.Via))]))],
+                r.Truncated, r.MaxDepth, GraphQueries.Text(r)));
+        }).Produces<GraphImpactResponse>().Fails(404, 503)
+          .Operation("grafoImpacto", "O que quebra se eu mudar este item?",
+              "alvo: nome do item (ex.: ficha.data_nascimento). Nome ambíguo ou que não existe: 404, com os parecidos em \"candidatos\".");
 
         group.MapGet("/relacoes", async (string? alvo, IKnowledgeGraph g, GraphState s, CancellationToken ct) =>
         {
@@ -225,27 +220,21 @@ public static class GraphEndpointExtensions
             if (m.Node is null) return NotFound("relacoes", m, alvo);
             var r = await q.RelationsAsync(m.Node, ct);
             GraphQueries.Count("relacoes", "ok");
-            return Results.Ok(new
-            {
-                no = Dto(r.Node),
-                dependeDe = r.DependsOn.Select(x => new { tipo = x.Edge.Kind, no = Dto(x.Other) }),
-                usadoPor = r.UsedBy.Select(x => new { tipo = x.Edge.Kind, no = Dto(x.Other) }),
-            });
-        });
+            return Results.Ok(new GraphRelationsResponse(
+                GraphItem.From(r.Node),
+                [.. r.DependsOn.Select(x => new GraphRelation(x.Edge.Kind, GraphItem.From(x.Other)))],
+                [.. r.UsedBy.Select(x => new GraphRelation(x.Edge.Kind, GraphItem.From(x.Other)))]));
+        }).Produces<GraphRelationsResponse>().Fails(404, 503)
+          .Operation("grafoRelacoes", "Do que o item depende e quem depende dele", "Nome ambíguo ou que não existe: 404, com os parecidos em \"candidatos\".");
         return app;
     }
 
-    private static object Dto(GraphNode n) => new { id = n.Id, tipo = n.Kind, nome = n.Name, fonte = n.Source, detalhe = n.Detail };
-
     private static IResult NotReady(GraphState s) =>
-        Results.Json(new { erro = s.Error is null ? "O grafo ainda está sendo montado." : "O grafo está indisponível." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        ApiProblems.Problem(503, ApiErrors.Unavailable, s.Error is null ? "O grafo ainda está sendo montado." : "O grafo está indisponível.");
 
     private static IResult NotFound(string op, GraphMatch m, string? alvo)
     {
         GraphQueries.Count(op, m.Candidates.Count == 0 ? "nao_encontrado" : "ambiguo");
-        return Results.NotFound(new { erro = GraphQueries.Text(m, alvo ?? ""), candidatos = m.Candidates.Select(Dto) });
+        return ApiProblems.Problem(404, ApiErrors.NotFound, GraphQueries.Text(m, alvo ?? ""), ("candidatos", m.Candidates.Select(GraphItem.From)));
     }
-
-    private static bool IsLocal(HttpContext ctx) =>
-        ctx.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip) && !ctx.Request.Headers.ContainsKey("X-Forwarded-For");
 }

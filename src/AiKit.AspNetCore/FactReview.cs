@@ -106,25 +106,25 @@ public static class FactReviewExtensions
         var o = app.ServiceProvider.GetRequiredService<IOptions<AiKitReviewOptions>>().Value;
         if (!o.Enabled) return app;
 
-        var group = app.MapGroup(o.RoutePrefix);
-        if (o.Policy is { Length: > 0 } policy) group.RequireAuthorization(policy);
-        else group.AddEndpointFilter(async (ctx, next) => IsLocal(ctx.HttpContext)
-            ? await next(ctx)
-            : Results.Json(new { erro = "Revisor sem política de acesso: só abre na própria máquina. Configure AiKit:Review:Policy." }, statusCode: StatusCodes.Status403Forbidden));
+        var group = app.MapGroup(o.RoutePrefix).WithTags("Revisor")
+            .Protect(o.Policy, "Revisor sem política de acesso: só abre na própria máquina. Configure AiKit:Review:Policy.");
 
-        group.MapGet("/review.js", () => Results.Text(Asset("aikit-review.js"), "text/javascript; charset=utf-8"));
+        group.MapGet("/review.js", () => Results.Text(Asset("aikit-review.js"), "text/javascript; charset=utf-8")).ExcludeFromDescription();
 
         group.MapGet("/config", (HttpContext ctx, IAntiforgery antiforgery, ReviewSheets sheets) =>
         {
             var tokens = antiforgery.GetAndStoreTokens(ctx);
-            return Results.Json(new { token = tokens.RequestToken, header = tokens.HeaderName, sheets = sheets.Names, minTextLength = o.MinTextLength }, Json);
-        });
+            return Results.Json(new ReviewConfigResponse(tokens.RequestToken, tokens.HeaderName, [.. sheets.Names], o.MinTextLength), Json);
+        }).Produces<ReviewConfigResponse>().Operation("revisorConfig", "Folhas de revisão e token antifalsificação");
 
-        group.MapPost("/{sheet}", ReviewAsync);
+        group.MapPost("/{sheet}", ReviewAsync).WithAntiforgeryToken(o.ValidateAntiforgery)
+            .Produces<ReviewResponse>().Fails(400, 404, 422, 429, 503)
+            .Operation("revisorRevisar", "Compara o texto livre com os campos do formulário",
+                "A IA só extrai os fatos do texto; quem compara com os campos é o código. Mudar um campo não chama a IA de novo.");
         return app;
     }
 
-    public sealed record ReviewCall(List<ReviewField>? Fields, string? Text);
+    public sealed record ReviewCall(List<ReviewField>? Fields = null, string? Text = null);
 
     private static async Task<IResult> ReviewAsync(string sheet, ReviewCall body, HttpContext ctx,
         IOptions<AiKitReviewOptions> opts, IAntiforgery antiforgery, ReviewSheets sheets, SharedWork<ExtractResult> work,
@@ -135,17 +135,17 @@ public static class FactReviewExtensions
         if (o.ValidateAntiforgery)
         {
             try { await antiforgery.ValidateRequestAsync(ctx); }
-            catch (AntiforgeryValidationException) { return Results.Json(new { erro = "Sessão expirada. Recarregue a página." }, statusCode: 400); }
+            catch (AntiforgeryValidationException) { return ApiProblems.Problem(400, ApiErrors.Session, "Sessão expirada. Recarregue a página."); }
         }
 
         var found = sheets.Get(sheet);
-        if (found is null) return Results.Json(new { erro = $"Folha de revisão \"{sheet}\" não configurada." }, statusCode: 404);
+        if (found is null) return ApiProblems.Problem(404, ApiErrors.NotFound, $"Folha de revisão \"{sheet}\" não configurada.");
         var (schema, version) = found.Value;
 
         var text = body.Text?.Trim() ?? "";
         var fields = body.Fields ?? [];
         if (text.Length < o.MinTextLength)
-            return Results.Json(new { findings = Array.Empty<ReviewFinding>(), suggestions = Array.Empty<FieldSuggestion>(), extracted = new Dictionary<string, string>(), ms = 0L, cached = false, waiting = true }, Json);
+            return Results.Json(new ReviewResponse([], [], new Dictionary<string, string>(), 0, false, true), Json);
 
         // A chave é só um resumo (SHA-256) da folha + texto: o texto em si não fica guardado na chave nem no log
         var key = "aikit-review:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(version + "\n" + text)));
@@ -166,7 +166,7 @@ public static class FactReviewExtensions
             // Auditoria: quem, qual folha, quanto tempo e quantos pontos. Nunca o texto nem os campos.
             log.LogInformation("Revisão {Sheet} por {User}: {Count} ponto(s), {Ms} ms, cache={Cached}",
                 sheet, ctx.User.Identity?.Name ?? "anônimo", findings.Count, extracted.Ms, cached);
-            return Results.Json(new { findings, suggestions, extracted = extracted.Simple, ms = extracted.Ms, cached, waiting = false }, Json);
+            return Results.Json(new ReviewResponse(findings, suggestions, extracted.Simple, extracted.Ms, cached, false), Json);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -174,16 +174,20 @@ public static class FactReviewExtensions
         }
         catch (TimeoutException)
         {
-            return Results.Json(new { erro = "Servidor de IA ocupado. A revisão tenta de novo na próxima mudança." }, statusCode: 503);
+            return ApiProblems.Problem(503, ApiErrors.Unavailable, "Servidor de IA ocupado. A revisão tenta de novo na próxima mudança.");
         }
         catch (AiKit.Core.Security.TokenBudgetExceededException ex)
         {
-            return Results.Json(new { erro = ex.Message }, statusCode: StatusCodes.Status429TooManyRequests);
+            return ApiProblems.Problem(429, ApiErrors.Budget, ex.Message);
+        }
+        catch (AiKit.Core.Governance.SensitiveDataBlockedException ex)   // é InvalidOperationException: antes da regra geral
+        {
+            return ApiProblems.Problem(422, ApiErrors.Blocked, ex.Message, ("tipos", ex.Types));
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
         {
             log.LogWarning("Revisão {Sheet}: servidor de IA indisponível ({Error})", sheet, ex.GetType().Name);
-            return Results.Json(new { erro = "Servidor de IA indisponível agora." }, statusCode: 503);
+            return ApiProblems.Problem(503, ApiErrors.Unavailable, "Servidor de IA indisponível agora.");
         }
     }
 
@@ -194,8 +198,4 @@ public static class FactReviewExtensions
         using var r = new StreamReader(s);
         return r.ReadToEnd();
     }
-
-    private static bool IsLocal(HttpContext ctx) =>
-        ctx.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
-        && !ctx.Request.Headers.ContainsKey("X-Forwarded-For");
 }

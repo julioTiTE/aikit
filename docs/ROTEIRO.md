@@ -6,7 +6,7 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.21.0)
+## O que já existe (até a 0.22.0)
 
 | Pacote | O que faz |
 |---|---|
@@ -24,6 +24,7 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 | `AiKit.Graph` + `AiKit.Graph.Neo4j` | GraphRAG: grafo do sistema (SQL, C# via Roslyn, Razor, JSON) e "o que quebra se eu mudar X?" (0.17) |
 | LangFuse + alertas de qualidade | Traces no LangFuse e alerta quando a nota do eval cai (0.19) |
 | `AiKit.Grpc` | Assistente em streaming e ferramentas de leitura para outros sistemas, com contrato `.proto` (0.20) |
+| `AiKit.OpenApi` | Contrato OpenAPI 3.1 gerado das rotas, `/swagger` e erros padronizados (0.22) |
 | Segurança de IA (`AiKit.Core`) | Defesa contra injeção de prompt e cota de tokens por usuário (0.18) |
 | `AiKit.Mcp` | Servidor MCP com as mesmas ferramentas (Claude, Cursor, Copilot) |
 | `AiKit.Observability` | OpenTelemetry → Jaeger, Prometheus, Grafana |
@@ -153,6 +154,19 @@ Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 - **Limites**: vê um trecho por vez (até 80 linhas), sem o resto do arquivo; perde concorrência e parte dos dados pessoais em
   log. "Nenhum ponto" não quer dizer "sem defeito".
 - Ficou de fora: modelo pago por API (basta trocar `AiKit:Chat`, mas o código sairia do GitHub) e sugestão de correção pronta.
+
+### ✅ R11 · Contrato OpenAPI e erros padronizados (0.22)
+- **OpenAPI** descreve a API HTTP num arquivo que programas leem: dele saem clientes com tipos, telas de teste e conectores.
+  O gRPC já tinha o `.proto` e o MCP descreve as próprias ferramentas; faltava o HTTP, o caminho mais usado.
+- **`AiKit.OpenApi`**: OpenAPI 3.1 gerado das rotas de verdade (`/openapi.json`) e Swagger UI sem CDN (`/swagger`). Desligado
+  por padrão; sem política, só abre na própria máquina. As respostas deixaram de ser objetos anônimos e viraram tipos.
+- **Erros num formato só** (Problem Details, RFC 9457, que substituiu a 7807) com `codigo` estável: [ERROS.md](ERROS.md). O campo
+  `erro` continua, para não quebrar as telas dos sistemas. `UseAiKitProblems` cobre os erros que nascem fora das rotas.
+- **O contrato não mente**: o CI sobe o exemplo e confere as respostas contra o esquema, acusa rota sem contrato, compara com
+  `docs/openapi.json` (a mudança aparece no PR) e passa um validador externo.
+- **Corrigido no caminho**: mensagem barrada pela LGPD no agente e no revisor respondia 503 ("servidor indisponível"); agora, 422.
+- Ficou de fora: API Management (precisa de conta), conector do Power Platform (pede OpenAPI 2.0: será preciso converter) e
+  versão no endereço (`/v1/`).
 
 ### Extras
 - **Reranker** (cross-encoder) depois da busca híbrida, medido no eval.

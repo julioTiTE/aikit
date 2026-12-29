@@ -17,6 +17,7 @@
     <Project Path="src/AiKit.Graph/AiKit.Graph.csproj" />
     <Project Path="src/AiKit.Graph.Neo4j/AiKit.Graph.Neo4j.csproj" />
     <Project Path="src/AiKit.Grpc/AiKit.Grpc.csproj" />
+    <Project Path="src/AiKit.OpenApi/AiKit.OpenApi.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj" />

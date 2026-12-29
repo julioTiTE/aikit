@@ -1,0 +1,3596 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "AiKit (exemplo)",
+    "description": "Rotas HTTP do AiKit, geradas do código. **Erros:** sempre `application/problem+json`; decida pelo campo `codigo`, nunca pelo texto. **Fora daqui:** gRPC (contrato em `aikit.proto`) e MCP (o protocolo já descreve as ferramentas).",
+    "version": "0.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Saúde"
+        ],
+        "summary": "O processo está de pé? (sonda do Docker e do Kubernetes)",
+        "description": "**Acesso:** aberto.",
+        "operationId": "saude",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/aikit/studio/api/info": {
+      "get": {
+        "tags": [
+          "Studio"
+        ],
+        "summary": "Versão, modelo e módulos ligados",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "studioInfo",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInfoResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/studio/api/health": {
+      "get": {
+        "tags": [
+          "Studio"
+        ],
+        "summary": "O servidor de IA está respondendo?",
+        "description": "\"ok\" nulo: não dá para testar (provedor externo ou kit não registrado).\n\n**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "studioSaudeIa",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioHealthResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/studio/api/tools": {
+      "get": {
+        "tags": [
+          "Studio"
+        ],
+        "summary": "Ferramentas de leitura registradas",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "studioFerramentas",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudioToolInfo"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/studio/api/evals": {
+      "get": {
+        "tags": [
+          "Studio"
+        ],
+        "summary": "Histórico das avaliações da IA",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "studioEvals",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEvalsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/revisor/config": {
+      "get": {
+        "tags": [
+          "Revisor"
+        ],
+        "summary": "Folhas de revisão e token antifalsificação",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "revisorConfig",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewConfigResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/revisor/{sheet}": {
+      "post": {
+        "tags": [
+          "Revisor"
+        ],
+        "summary": "Compara o texto livre com os campos do formulário",
+        "description": "A IA só extrai os fatos do texto; quem compara com os campos é o código. Mudar um campo não chama a IA de novo.\n\n**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "revisorRevisar",
+        "parameters": [
+          {
+            "name": "sheet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCall"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tokenAntifalsificacao": [],
+            "cookieAntifalsificacao": []
+          }
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/config": {
+      "get": {
+        "tags": [
+          "Agente"
+        ],
+        "summary": "Rotas e ações do agente e token antifalsificação",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "agenteConfig",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentConfigResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/run": {
+      "post": {
+        "tags": [
+          "Agente"
+        ],
+        "summary": "Pede algo ao agente",
+        "description": "Consultas são respondidas na hora. Ação que altera dados volta em \"proposals\" e só executa com agenteAprovar.\n\n**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "agenteExecutar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tokenAntifalsificacao": [],
+            "cookieAntifalsificacao": []
+          }
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/pending": {
+      "get": {
+        "tags": [
+          "Agente"
+        ],
+        "summary": "Propostas esperando a decisão deste operador",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "agentePendentes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PendingActionView"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/approve/{id}": {
+      "post": {
+        "tags": [
+          "Agente"
+        ],
+        "summary": "Aprova e executa uma proposta",
+        "description": "Uso único, só por quem pediu e dentro do prazo.\n\n**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "agenteAprovar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tokenAntifalsificacao": [],
+            "cookieAntifalsificacao": []
+          }
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/reject/{id}": {
+      "post": {
+        "tags": [
+          "Agente"
+        ],
+        "summary": "Recusa uma proposta",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "agenteRecusar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tokenAntifalsificacao": [],
+            "cookieAntifalsificacao": []
+          }
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/memoria": {
+      "get": {
+        "tags": [
+          "Agente"
+        ],
+        "summary": "O que o agente lembra deste operador",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "memoriaListar",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentMemoryView"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      },
+      "delete": {
+        "tags": [
+          "Agente"
+        ],
+        "summary": "Apaga tudo o que o agente lembra deste operador",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "memoriaApagarTudo",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMemoryCleared"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tokenAntifalsificacao": [],
+            "cookieAntifalsificacao": []
+          }
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/memoria/{id}": {
+      "delete": {
+        "tags": [
+          "Agente"
+        ],
+        "summary": "Apaga uma lembrança",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "memoriaApagar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tokenAntifalsificacao": [],
+            "cookieAntifalsificacao": []
+          }
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/fluxos": {
+      "get": {
+        "tags": [
+          "Fluxos"
+        ],
+        "summary": "Fluxos que existem e pausas esperando este operador",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "fluxosListar",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/fluxos/{nome}": {
+      "post": {
+        "tags": [
+          "Fluxos"
+        ],
+        "summary": "Inicia um fluxo com aprovação",
+        "description": "Vai até a primeira pausa: \"aguardando\", com a aprovação pendente em \"pending\".\n\n**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "fluxoIniciar",
+        "parameters": [
+          {
+            "name": "nome",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentFlowStartBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tokenAntifalsificacao": [],
+            "cookieAntifalsificacao": []
+          }
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/fluxos/{id}/aprovar": {
+      "post": {
+        "tags": [
+          "Fluxos"
+        ],
+        "summary": "Aprova a pausa e segue o fluxo",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "fluxoAprovar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tokenAntifalsificacao": [],
+            "cookieAntifalsificacao": []
+          }
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/agente/fluxos/{id}/recusar": {
+      "post": {
+        "tags": [
+          "Fluxos"
+        ],
+        "summary": "Recusa a pausa e encerra o fluxo",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "fluxoRecusar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tokenAntifalsificacao": [],
+            "cookieAntifalsificacao": []
+          }
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/grafo/status": {
+      "get": {
+        "tags": [
+          "Grafo"
+        ],
+        "summary": "Situação do grafo e quantos itens tem",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "grafoStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphStatusResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/grafo/buscar": {
+      "get": {
+        "tags": [
+          "Grafo"
+        ],
+        "summary": "Procura itens pelo nome (até 30)",
+        "description": "**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "grafoBuscar",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GraphItem"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/grafo/impacto": {
+      "get": {
+        "tags": [
+          "Grafo"
+        ],
+        "summary": "O que quebra se eu mudar este item?",
+        "description": "alvo: nome do item (ex.: ficha.data_nascimento). Nome ambíguo ou que não existe: 404, com os parecidos em \"candidatos\".\n\n**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "grafoImpacto",
+        "parameters": [
+          {
+            "name": "alvo",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profundidade",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphImpactResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/aikit/grafo/relacoes": {
+      "get": {
+        "tags": [
+          "Grafo"
+        ],
+        "summary": "Do que o item depende e quem depende dele",
+        "description": "Nome ambíguo ou que não existe: 404, com os parecidos em \"candidatos\".\n\n**Acesso:** sem política configurada, só responde na própria máquina (403 `so_local` de fora).",
+        "operationId": "grafoRelacoes",
+        "parameters": [
+          {
+            "name": "alvo",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRelationsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "so-local"
+      }
+    },
+    "/api/playground/stream": {
+      "post": {
+        "tags": [
+          "Playground"
+        ],
+        "summary": "Tudo o que a tela mostra, em streaming",
+        "description": "Eventos: privacy, stage, sources, tool, tool-result, token, error, usage e done. A falha vem no evento error.\n\n**Acesso:** aberto.",
+        "operationId": "playgroundStream",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaygroundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/playground/info": {
+      "get": {
+        "tags": [
+          "Playground"
+        ],
+        "summary": "Modelo e política de LGPD em uso",
+        "description": "**Acesso:** aberto.",
+        "operationId": "playgroundInfo",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaygroundInfo"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/chat": {
+      "post": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Conversa com o modelo, com a resposta inteira",
+        "description": "**Acesso:** aberto.",
+        "operationId": "chat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResposta"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/chat/stream": {
+      "post": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Conversa com o modelo, em streaming",
+        "description": "Eventos: token (pedaço da resposta) e done.\n\n**Acesso:** aberto.",
+        "operationId": "chatStream",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/agent/stream": {
+      "post": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Conversa em que o modelo chama funções C#, em streaming",
+        "description": "Eventos: token (pedaço da resposta) e done.\n\n**Acesso:** aberto.",
+        "operationId": "agenteStream",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/rag/ingest": {
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "Indexa um texto na hora",
+        "description": "**Acesso:** aberto.",
+        "operationId": "ragIndexar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FonteIndexada"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/rag/ingest/fila": {
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "Põe um texto na fila de indexação",
+        "description": "**Acesso:** aberto.",
+        "operationId": "ragIndexarPelaFila",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidosAceitos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/rag/ingest/pasta": {
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "Põe na fila todos os arquivos da pasta docs/",
+        "description": "**Acesso:** aberto.",
+        "operationId": "ragReindexarPasta",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidosAceitos"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/rag/fila": {
+      "get": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "Situação da fila de indexação",
+        "description": "**Acesso:** aberto.",
+        "operationId": "ragFila",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SituacaoDaFila"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/rag/sources": {
+      "get": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "Fontes que estão na base",
+        "description": "**Acesso:** aberto.",
+        "operationId": "ragFontes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FonteIndexada"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/rag/ask": {
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "Responde com base nos documentos, citando as fontes",
+        "description": "**Acesso:** aberto.",
+        "operationId": "ragPerguntar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RagAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    },
+    "/api/rag/ask/stream": {
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "Responde com base nos documentos, em streaming",
+        "description": "Eventos: sources (as fontes), token (pedaço da resposta) e done.\n\n**Acesso:** aberto.",
+        "operationId": "ragPerguntarStream",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-aikit-acesso": "aberto"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AgentActionInfo": {
+        "required": [
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentConfigResponse": {
+        "required": [
+          "token",
+          "header",
+          "router",
+          "routes",
+          "actions",
+          "approvalMinutes",
+          "memory"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "header": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "router": {
+            "type": "boolean"
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRouteInfo"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentActionInfo"
+            }
+          },
+          "approvalMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memory": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentMemoryInfo"
+              }
+            ]
+          }
+        }
+      },
+      "AgentFlowStartBody": {
+        "type": "object",
+        "properties": {
+          "dados": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AgentMemoryCleared": {
+        "required": [
+          "ok",
+          "apagadas"
+        ],
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "apagadas": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgentMemoryInfo": {
+        "required": [
+          "days",
+          "maxItems"
+        ],
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgentMemoryView": {
+        "required": [
+          "id",
+          "texto",
+          "criada",
+          "vence"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "texto": {
+            "type": "string"
+          },
+          "criada": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "vence": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AgentReply": {
+        "required": [
+          "text",
+          "route",
+          "routeScore",
+          "proposals",
+          "steps",
+          "ms"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "route": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "routeScore": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingActionView"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentStep"
+            }
+          },
+          "ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AgentRouteInfo": {
+        "required": [
+          "name",
+          "description",
+          "tools"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AgentRunBody": {
+        "required": [
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "history": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AgentTurn"
+            }
+          }
+        }
+      },
+      "AgentStep": {
+        "required": [
+          "kind",
+          "name",
+          "ms",
+          "ok"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentTurn": {
+        "required": [
+          "role",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "codigo",
+          "erro"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "erro": {
+            "type": "string"
+          }
+        }
+      },
+      "ApprovalResult": {
+        "required": [
+          "ok",
+          "message",
+          "result",
+          "ms"
+        ],
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AskRequest": {
+        "required": [
+          "question"
+        ],
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatRequest": {
+        "required": [
+          "messages"
+        ],
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatTurn"
+            }
+          },
+          "sensitiveTerms": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChatResposta": {
+        "required": [
+          "texto",
+          "modelo"
+        ],
+        "type": "object",
+        "properties": {
+          "texto": {
+            "type": "string"
+          },
+          "modelo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ChatTurn": {
+        "required": [
+          "role",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalRun": {
+        "required": [
+          "kind",
+          "date",
+          "model",
+          "set",
+          "score",
+          "precision",
+          "recall",
+          "meanMs",
+          "total",
+          "file"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "set": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "precision": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "recall": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "meanMs": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "total": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "file": {
+            "type": "string"
+          },
+          "suite": {
+            "type": "string",
+            "default": ""
+          },
+          "experiment": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "FieldSuggestion": {
+        "required": [
+          "field",
+          "label",
+          "current",
+          "value",
+          "display",
+          "fact",
+          "evidence",
+          "conflict"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "current": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "value": {
+            "type": "string"
+          },
+          "display": {
+            "type": "string"
+          },
+          "fact": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "conflict": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FlowInfo": {
+        "required": [
+          "name",
+          "description",
+          "inputs"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FlowListResponse": {
+        "required": [
+          "fluxos",
+          "pendentes",
+          "horas"
+        ],
+        "type": "object",
+        "properties": {
+          "fluxos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowInfo"
+            }
+          },
+          "pendentes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowPending"
+            }
+          },
+          "horas": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FlowPending": {
+        "required": [
+          "id",
+          "flow",
+          "step",
+          "summary",
+          "user",
+          "createdAt",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "flow": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FlowStatus": {
+        "required": [
+          "status",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "pending": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FlowPending"
+              }
+            ]
+          },
+          "done": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FonteIndexada": {
+        "required": [
+          "fonte",
+          "trechos"
+        ],
+        "type": "object",
+        "properties": {
+          "fonte": {
+            "type": "string"
+          },
+          "trechos": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GraphImpactItem": {
+        "required": [
+          "no",
+          "nivel",
+          "caminho"
+        ],
+        "type": "object",
+        "properties": {
+          "no": {
+            "$ref": "#/components/schemas/GraphItem"
+          },
+          "nivel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "caminho": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphPathStep"
+            }
+          }
+        }
+      },
+      "GraphImpactResponse": {
+        "required": [
+          "alvo",
+          "itens",
+          "cortado",
+          "profundidade",
+          "texto"
+        ],
+        "type": "object",
+        "properties": {
+          "alvo": {
+            "$ref": "#/components/schemas/GraphItem"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphImpactItem"
+            }
+          },
+          "cortado": {
+            "type": "boolean"
+          },
+          "profundidade": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "texto": {
+            "type": "string"
+          }
+        }
+      },
+      "GraphItem": {
+        "required": [
+          "id",
+          "tipo",
+          "nome",
+          "fonte",
+          "detalhe"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "fonte": {
+            "type": "string"
+          },
+          "detalhe": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "GraphPathStep": {
+        "required": [
+          "tipo",
+          "via"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          }
+        }
+      },
+      "GraphRelation": {
+        "required": [
+          "tipo",
+          "no"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string"
+          },
+          "no": {
+            "$ref": "#/components/schemas/GraphItem"
+          }
+        }
+      },
+      "GraphRelationsResponse": {
+        "required": [
+          "no",
+          "dependeDe",
+          "usadoPor"
+        ],
+        "type": "object",
+        "properties": {
+          "no": {
+            "$ref": "#/components/schemas/GraphItem"
+          },
+          "dependeDe": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphRelation"
+            }
+          },
+          "usadoPor": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphRelation"
+            }
+          }
+        }
+      },
+      "GraphStatusResponse": {
+        "required": [
+          "pronto",
+          "erro",
+          "itens",
+          "relacoes",
+          "tipos",
+          "montadoEm",
+          "arquivos",
+          "descartadas"
+        ],
+        "type": "object",
+        "properties": {
+          "pronto": {
+            "type": "boolean"
+          },
+          "erro": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "itens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "relacoes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tipos": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "montadoEm": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "arquivos": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "descartadas": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IngestFailure": {
+        "required": [
+          "id",
+          "source",
+          "kind",
+          "attempts",
+          "error",
+          "when"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IngestRequest": {
+        "required": [
+          "source",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "JsonElement": {},
+      "OkResponse": {
+        "required": [
+          "ok"
+        ],
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PedidoAceito": {
+        "required": [
+          "id",
+          "fonte",
+          "tipo"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fonte": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          }
+        }
+      },
+      "PedidosAceitos": {
+        "required": [
+          "fila",
+          "pedidos"
+        ],
+        "type": "object",
+        "properties": {
+          "fila": {
+            "type": "string"
+          },
+          "pedidos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PedidoAceito"
+            }
+          }
+        }
+      },
+      "PendingActionView": {
+        "required": [
+          "id",
+          "action",
+          "summary",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlaygroundInfo": {
+        "required": [
+          "model",
+          "embeddings",
+          "local",
+          "policy"
+        ],
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "embeddings": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "policy": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaygroundRequest": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "messages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ChatTurn"
+            }
+          }
+        }
+      },
+      "RagAnswer": {
+        "required": [
+          "answer",
+          "sources",
+          "foundInBase"
+        ],
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RagSource"
+            }
+          },
+          "foundInBase": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RagSource": {
+        "required": [
+          "number",
+          "source",
+          "chunkIndex",
+          "distance",
+          "excerpt"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "source": {
+            "type": "string"
+          },
+          "chunkIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distance": {
+            "type": "number",
+            "format": "double"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string",
+            "default": "vetor"
+          }
+        }
+      },
+      "ReviewCall": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ReviewField"
+            }
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ReviewConfigResponse": {
+        "required": [
+          "token",
+          "header",
+          "sheets",
+          "minTextLength"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "header": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minTextLength": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ReviewField": {
+        "required": [
+          "id",
+          "label",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ReviewFinding": {
+        "required": [
+          "campo",
+          "rotulo",
+          "problema",
+          "sugestao",
+          "severity",
+          "origin"
+        ],
+        "type": "object",
+        "properties": {
+          "campo": {
+            "type": "string"
+          },
+          "rotulo": {
+            "type": "string"
+          },
+          "problema": {
+            "type": "string"
+          },
+          "sugestao": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "severity": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          }
+        }
+      },
+      "ReviewResponse": {
+        "required": [
+          "findings",
+          "suggestions",
+          "extracted",
+          "ms",
+          "cached",
+          "waiting"
+        ],
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewFinding"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldSuggestion"
+            }
+          },
+          "extracted": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cached": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SituacaoDaFila": {
+        "required": [
+          "fila"
+        ],
+        "type": "object",
+        "properties": {
+          "fila": {
+            "type": "string"
+          },
+          "pendentes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "erros": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IngestFailure"
+            }
+          },
+          "painel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StudioChatInfo": {
+        "required": [
+          "provider",
+          "model",
+          "local"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StudioEvalsResponse": {
+        "required": [
+          "folder",
+          "runs"
+        ],
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalRun"
+            }
+          }
+        }
+      },
+      "StudioHealthResponse": {
+        "required": [
+          "ok"
+        ],
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "models": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "hasModel": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "StudioInfoResponse": {
+        "required": [
+          "system",
+          "version",
+          "environment",
+          "chat",
+          "embeddings",
+          "pii",
+          "modules",
+          "observability"
+        ],
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "environment": {
+            "type": "string"
+          },
+          "chat": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StudioChatInfo"
+              }
+            ]
+          },
+          "embeddings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StudioModelInfo"
+              }
+            ]
+          },
+          "pii": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "modules": {
+            "$ref": "#/components/schemas/StudioModules"
+          },
+          "observability": {
+            "$ref": "#/components/schemas/StudioLinks"
+          }
+        }
+      },
+      "StudioLinks": {
+        "required": [
+          "grafana",
+          "jaeger"
+        ],
+        "type": "object",
+        "properties": {
+          "grafana": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jaeger": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StudioModelInfo": {
+        "required": [
+          "provider",
+          "model"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        }
+      },
+      "StudioModules": {
+        "required": [
+          "chat",
+          "assistant",
+          "reviewer",
+          "tools",
+          "mcp",
+          "agents",
+          "observability"
+        ],
+        "type": "object",
+        "properties": {
+          "chat": {
+            "type": "boolean"
+          },
+          "assistant": {
+            "type": "boolean"
+          },
+          "reviewer": {
+            "type": "boolean"
+          },
+          "tools": {
+            "type": "boolean"
+          },
+          "mcp": {
+            "type": "boolean"
+          },
+          "agents": {
+            "type": "boolean"
+          },
+          "observability": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StudioToolInfo": {
+        "required": [
+          "name",
+          "description",
+          "schema"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "schema": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "loginDoSistema": {
+        "type": "apiKey",
+        "description": "Cookie do login do sistema. A política de autorização de cada rota decide o que ele pode.",
+        "name": ".AspNetCore.Cookies",
+        "in": "cookie"
+      },
+      "tokenAntifalsificacao": {
+        "type": "apiKey",
+        "description": "Token antifalsificação: vem em GET …/config e vai neste cabeçalho, junto com o cookie que a mesma resposta gravou.",
+        "name": "RequestVerificationToken",
+        "in": "header"
+      },
+      "cookieAntifalsificacao": {
+        "type": "apiKey",
+        "description": "Cookie gravado por GET …/config. O nome termina com um código que muda por sistema: guarde e devolva os cookies da resposta.",
+        "name": ".AspNetCore.Antiforgery",
+        "in": "cookie"
+      },
+      "chavePorSistema": {
+        "type": "http",
+        "description": "Chave por sistema (AiKit:Mcp:Keys e AiKit:Grpc:Keys, mínimo de 24 caracteres). Vale para o MCP e o gRPC, que não estão neste contrato; as rotas HTTP daqui não a aceitam.",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Saúde"
+    },
+    {
+      "name": "Studio"
+    },
+    {
+      "name": "Revisor"
+    },
+    {
+      "name": "Agente"
+    },
+    {
+      "name": "Fluxos"
+    },
+    {
+      "name": "Grafo"
+    },
+    {
+      "name": "Playground"
+    },
+    {
+      "name": "Chat"
+    },
+    {
+      "name": "RAG"
+    }
+  ]
+}

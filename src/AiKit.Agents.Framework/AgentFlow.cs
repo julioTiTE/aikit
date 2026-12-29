@@ -80,3 +80,9 @@ public sealed record FlowPending(string Id, string Flow, string Step, string Sum
 /// "recusado", "erro" (com a etapa que falhou) ou "invalido" (não existe, de outra pessoa, já decidido ou vencido).
 /// </summary>
 public sealed record FlowStatus(string Status, string Message, FlowPending? Pending = null, IReadOnlyList<string>? Done = null);
+
+/// <summary>Os fluxos que existem, as pausas esperando este operador e por quantas horas uma pausa espera.</summary>
+public sealed record FlowListResponse(IReadOnlyList<FlowInfo> Fluxos, IReadOnlyList<FlowPending> Pendentes, int Horas);
+
+/// <summary>Um fluxo e os dados que ele pede para começar.</summary>
+public sealed record FlowInfo(string Name, string Description, IReadOnlyList<string> Inputs);
