@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using AiKit.AspNetCore;
 using AiKit.Core;
 using AiKit.Core.Governance;
 using AiKit.Core.Pii;
@@ -38,16 +39,15 @@ public static class PlaygroundEndpoint
 
     public static void MapPlayground(this WebApplication app)
     {
-        app.MapPost("/api/playground/stream", HandleAsync);
+        var grupo = app.MapGroup("/api/playground").WithTags("Playground").WithAccess(ApiAccess.Open).Fails(500);
+        grupo.MapPost("/stream", HandleAsync).ProducesEvents().Fails(400)
+            .Operation("playgroundStream", "Tudo o que a tela mostra, em streaming",
+                "Eventos: privacy, stage, sources, tool, tool-result, token, error, usage e done. A falha vem no evento error.");
 
         // Rótulos da tela: qual modelo/provedor/política estão configurados
-        app.MapGet("/api/playground/info", (IOptions<AiKitOptions> kit) => new
-        {
-            model = kit.Value.Chat.Model,
-            embeddings = kit.Value.Embeddings.Model,
-            local = kit.Value.Chat.Provider == AiProvider.Ollama,
-            policy = kit.Value.Pii.Policy.ToString(),
-        });
+        grupo.MapGet("/info", (IOptions<AiKitOptions> kit) => new PlaygroundInfo(
+                kit.Value.Chat.Model, kit.Value.Embeddings.Model, kit.Value.Chat.Provider == AiProvider.Ollama, kit.Value.Pii.Policy.ToString()))
+            .Operation("playgroundInfo", "Modelo e política de LGPD em uso");
     }
 
     private static async Task HandleAsync(
@@ -186,4 +186,6 @@ public static class PlaygroundEndpoint
     }
 }
 
-public sealed record PlaygroundRequest(string? Mode, List<ChatTurn>? Messages);
+public sealed record PlaygroundRequest(string? Mode = null, List<ChatTurn>? Messages = null);
+
+public sealed record PlaygroundInfo(string Model, string Embeddings, bool Local, string Policy);

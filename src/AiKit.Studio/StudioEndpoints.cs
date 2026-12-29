@@ -43,38 +43,37 @@ public static class StudioEndpoints
         if (!o.Enabled) return app;
 
         var prefix = "/" + o.RoutePrefix.Trim('/');
-        var group = app.MapGroup(prefix);
-        if (!string.IsNullOrWhiteSpace(o.Policy))
-            group.RequireAuthorization(o.Policy);
-        else
-            group.AddEndpointFilter(async (ctx, next) => IsLocal(ctx.HttpContext)
-                ? await next(ctx)
-                : Results.Json(new { erro = "O Studio sem política (AiKit:Studio:Policy) só abre na própria máquina." },
-                    statusCode: StatusCodes.Status403Forbidden));
+        var group = app.MapGroup(prefix).WithTags("Studio")
+            .Protect(o.Policy, "O Studio sem política (AiKit:Studio:Policy) só abre na própria máquina.");
 
         // ---------------- tela (embutida no pacote) ----------------
-        group.MapGet("/", (HttpContext http) => Page(http.Request.PathBase + prefix + "/"));
+        group.MapGet("/", (HttpContext http) => Page(http.Request.PathBase + prefix + "/")).ExcludeFromDescription();
         group.MapGet("/assets/{file}", (string file, HttpContext http) =>
         {
             // As bibliotecas embutidas (lib-*) são grandes e só mudam com a versão do pacote: o navegador guarda por 1 dia
             if (file.StartsWith("lib-", StringComparison.Ordinal))
                 http.Response.Headers.CacheControl = "public, max-age=86400";
             return Asset(file);
-        });
+        }).ExcludeFromDescription();
 
-        // ---------------- API ----------------
-        group.MapGet("/api/info", Info);
-        group.MapGet("/api/health", HealthAsync);
-        group.MapGet("/api/assistant", AssistantAsync);
-        group.MapGet("/api/tools", Tools);
-        group.MapPost("/api/tools/{name}", RunToolAsync);
-        group.MapGet("/api/review/example", () => Asset("review-example.json"));
-        group.MapPost("/api/review", ReviewAsync);
-        group.MapPost("/api/sheets/check", CheckSheet);
-        group.MapGet("/api/sheets", ListSheets);
-        group.MapGet("/api/agents", AgentsInfo);
+        // ---------------- API pública (entra no contrato OpenAPI): o que serve para monitorar de fora ----------------
+        group.MapGet("/api/info", Info).Produces<StudioInfoResponse>().Operation("studioInfo", "Versão, modelo e módulos ligados");
+        group.MapGet("/api/health", HealthAsync).Produces<StudioHealthResponse>()
+            .Operation("studioSaudeIa", "O servidor de IA está respondendo?", "\"ok\" nulo: não dá para testar (provedor externo ou kit não registrado).");
+        group.MapGet("/api/tools", Tools).Produces<IReadOnlyList<StudioToolInfo>>().Operation("studioFerramentas", "Ferramentas de leitura registradas");
         group.MapGet("/api/evals", (IOptions<StudioOptions> so, IHostEnvironment env) =>
-            Results.Ok(new { folder = so.Value.EvalResultsFolder, runs = StudioEvals.ReadAll(so.Value.EvalResultsFolder, env.ContentRootPath) }));
+            Results.Ok(new StudioEvalsResponse(so.Value.EvalResultsFolder, StudioEvals.ReadAll(so.Value.EvalResultsFolder, env.ContentRootPath))))
+            .Produces<StudioEvalsResponse>().Operation("studioEvals", "Histórico das avaliações da IA");
+
+        // ---------------- API interna: só a tela do Studio usa, muda sem aviso e fica fora do contrato ----------------
+        var tela = group.MapGroup("").ExcludeFromDescription();
+        tela.MapGet("/api/assistant", AssistantAsync);
+        tela.MapPost("/api/tools/{name}", RunToolAsync);
+        tela.MapGet("/api/review/example", () => Asset("review-example.json"));
+        tela.MapPost("/api/review", ReviewAsync);
+        tela.MapPost("/api/sheets/check", CheckSheet);
+        tela.MapGet("/api/sheets", ListSheets);
+        tela.MapGet("/api/agents", AgentsInfo);
 
         return app;
     }
@@ -115,35 +114,29 @@ public static class StudioEndpoints
         var kit = sp.GetService<IOptions<AiKitOptions>>()?.Value;
         var version = typeof(StudioEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
             .InformationalVersion.Split('+')[0];
-        return Results.Ok(new
-        {
-            system = so.Value.SystemName,
-            version,
-            environment = env.EnvironmentName,
-            chat = kit is null ? null : new { provider = kit.Chat.Provider.ToString(), model = kit.Chat.Model, local = kit.Chat.Provider == AiProvider.Ollama },
-            embeddings = kit is null ? null : new { provider = kit.Embeddings.Provider.ToString(), model = kit.Embeddings.Model },
-            pii = kit?.Pii.Policy.ToString(),
-            modules = new
-            {
-                chat = Has<IChatClient>(sp),
-                assistant = Has<AssistantEngine>(sp),
-                reviewer = Has<IChatClient>(sp),
-                tools = sp.GetServices<IAssistantToolset>().Any(),
-                mcp = AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "AiKit.Mcp"),
-                agents = Has<AgentRunner>(sp),
-                observability = obs.GetValue<bool>("Enabled"),
-            },
-            observability = new { grafana = Link(obs["GrafanaUrl"]), jaeger = Link(obs["JaegerUrl"]) },
-        });
+        return Results.Ok(new StudioInfoResponse(
+            so.Value.SystemName, version, env.EnvironmentName,
+            kit is null ? null : new(kit.Chat.Provider.ToString(), kit.Chat.Model, kit.Chat.Provider == AiProvider.Ollama),
+            kit is null ? null : new(kit.Embeddings.Provider.ToString(), kit.Embeddings.Model),
+            kit?.Pii.Policy.ToString(),
+            new StudioModules(
+                Chat: Has<IChatClient>(sp),
+                Assistant: Has<AssistantEngine>(sp),
+                Reviewer: Has<IChatClient>(sp),
+                Tools: sp.GetServices<IAssistantToolset>().Any(),
+                Mcp: AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "AiKit.Mcp"),
+                Agents: Has<AgentRunner>(sp),
+                Observability: obs.GetValue<bool>("Enabled")),
+            new StudioLinks(Link(obs["GrafanaUrl"]), Link(obs["JaegerUrl"]))));
     }
 
     /// <summary>O servidor de IA está no ar? Para Ollama (ou o AiKit.Gateway) lista os modelos instalados.</summary>
     private static async Task<IResult> HealthAsync(IServiceProvider sp, CancellationToken ct)
     {
         var chat = sp.GetService<IOptions<AiKitOptions>>()?.Value.Chat;
-        if (chat is null) return Results.Ok(new { ok = (bool?)null, note = "AddAiKit não foi chamado neste sistema." });
+        if (chat is null) return Results.Ok(new StudioHealthResponse(null, Note: "AddAiKit não foi chamado neste sistema."));
         if (chat.Provider != AiProvider.Ollama)
-            return Results.Ok(new { ok = (bool?)null, note = "Provedor externo: o Studio não testa a conexão." });
+            return Results.Ok(new StudioHealthResponse(null, Note: "Provedor externo: o Studio não testa a conexão."));
 
         var endpoint = (chat.Endpoint ?? "http://localhost:11434").TrimEnd('/');
         var sw = Stopwatch.StartNew();
@@ -154,18 +147,18 @@ public static class StudioEndpoints
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", chat.ApiKey);
             using var res = await Probe.SendAsync(req, ct);
             if (!res.IsSuccessStatusCode)
-                return Results.Ok(new { ok = false, ms = sw.ElapsedMilliseconds, note = $"O servidor de IA respondeu {(int)res.StatusCode}." });
+                return Results.Ok(new StudioHealthResponse(false, sw.ElapsedMilliseconds, $"O servidor de IA respondeu {(int)res.StatusCode}."));
 
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
             var models = doc.RootElement.TryGetProperty("models", out var m) && m.ValueKind == JsonValueKind.Array
-                ? m.EnumerateArray().Select(x => x.TryGetProperty("name", out var n) ? n.GetString() : null).Where(n => n is not null).ToList()
+                ? m.EnumerateArray().Select(x => x.TryGetProperty("name", out var n) ? n.GetString() : null).OfType<string>().ToList()
                 : [];
-            return Results.Ok(new { ok = true, ms = sw.ElapsedMilliseconds, models, hasModel = models.Any(n => n == chat.Model || n!.StartsWith(chat.Model + ":")) });
+            return Results.Ok(new StudioHealthResponse(true, sw.ElapsedMilliseconds, Models: models, HasModel: models.Any(n => n == chat.Model || n.StartsWith(chat.Model + ":"))));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             // Não mostra o endereço do servidor na tela: só se respondeu ou não
-            return Results.Ok(new { ok = false, ms = sw.ElapsedMilliseconds, note = "O servidor de IA não respondeu." });
+            return Results.Ok(new StudioHealthResponse(false, sw.ElapsedMilliseconds, "O servidor de IA não respondeu."));
         }
     }
 
@@ -206,14 +199,14 @@ public static class StudioEndpoints
         Results.Ok(sp.GetServices<IAssistantToolset>()
             .SelectMany(t => t.CreateTools())
             .GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
-            .Select(f => new { name = f.Name, description = f.Description, schema = f.JsonSchema }));
+            .Select(f => new StudioToolInfo(f.Name, f.Description, f.JsonSchema)));
 
     private static async Task<IResult> RunToolAsync(string name, JsonElement? args, IServiceProvider sp,
         HttpContext http, ILoggerFactory loggers, CancellationToken ct)
     {
         var function = sp.GetServices<IAssistantToolset>().SelectMany(t => t.CreateTools())
             .FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (function is null) return Results.NotFound(new { erro = $"Ferramenta \"{name}\" não registrada." });
+        if (function is null) return ApiProblems.Problem(404, ApiErrors.NotFound, $"Ferramenta \"{name}\" não registrada.");
 
         var values = new Dictionary<string, object?>();
         if (args is { ValueKind: JsonValueKind.Object } a)
@@ -252,12 +245,12 @@ public static class StudioEndpoints
     private static async Task<IResult> ReviewAsync(ReviewPlayground body, IServiceProvider sp, CancellationToken ct)
     {
         if (sp.GetService<IChatClient>() is null)
-            return Results.Json(new { erro = "Este sistema não registrou um modelo (AddAiKit)." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            return ApiProblems.Problem(503, ApiErrors.Unavailable, "Este sistema não registrou um modelo (AddAiKit).");
         var (schema, problems) = ExtractSchema.Check(body.Sheet.GetRawText());
         if (schema is null || problems.Count > 0)
-            return Results.BadRequest(new { erro = "A folha tem problemas: " + string.Join("; ", problems) });
+            return ApiProblems.Problem(400, ApiErrors.Invalid, "A folha tem problemas: " + string.Join("; ", problems));
         if (string.IsNullOrWhiteSpace(body.Text))
-            return Results.BadRequest(new { erro = "Informe o texto." });
+            return ApiProblems.Problem(400, ApiErrors.Invalid, "Informe o texto.");
 
         // O FactChecker usa a fila do assistente; sem o assistente, o Studio cria uma fila só para ele
         var checker = sp.GetService<FactChecker>()
@@ -326,10 +319,6 @@ public static class StudioEndpoints
     /// <summary>O serviço está registrado? (sem criá-lo: criar pode falhar se faltar uma dependência)</summary>
     private static bool Has<T>(IServiceProvider sp) =>
         sp.GetService<IServiceProviderIsService>()?.IsService(typeof(T)) == true;
-
-    private static bool IsLocal(HttpContext ctx) =>
-        ctx.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
-        && !ctx.Request.Headers.ContainsKey("X-Forwarded-For");
 
     private static string User(HttpContext http) =>
         http.User.Identity?.IsAuthenticated == true ? http.User.Identity.Name ?? "?" : "localhost";

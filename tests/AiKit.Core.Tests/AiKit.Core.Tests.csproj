@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -30,6 +31,9 @@
     <ProjectReference Include="..\..\src\AiKit.Graph\AiKit.Graph.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Graph.Neo4j\AiKit.Graph.Neo4j.csproj" />
     <ProjectReference Include="..\..\src\AiKit.Grpc\AiKit.Grpc.csproj" />
+    <ProjectReference Include="..\..\src\AiKit.OpenApi\AiKit.OpenApi.csproj" />
+    <!-- O exemplo inteiro sobe dentro do teste: o contrato conferido é o das rotas de verdade -->
+    <ProjectReference Include="..\..\samples\AiKit.Sample.Api\AiKit.Sample.Api.csproj" Aliases="exemplo" />
   </ItemGroup>
 
   <ItemGroup>

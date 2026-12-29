@@ -47,6 +47,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 | `AiKit.Agents` | Agente que consulta sozinho e **altera só com aprovação humana** (propostas de uso único, por usuário, com prazo); roteador semântico por embeddings | Agentes, human-in-the-loop, router, guardrails |
 | `AiKit.Graph` | **GraphRAG**: grafo do sistema extraído do SQL, do C# (Roslyn) e das telas; responde "o que quebra se eu mudar X?" percorrendo as dependências (Neo4j opcional) | GraphRAG, grafos de conhecimento, Neo4j/Cypher, análise estática |
 | `AiKit.Grpc` | Assistente (em streaming) e ferramentas de leitura para **outros sistemas**, com contrato `.proto`, chave por sistema e as regras do MCP | gRPC, Protobuf, HTTP/2, microsserviços |
+| `AiKit.OpenApi` | **Contrato OpenAPI 3.1** das rotas HTTP, gerado do código, com `/swagger`; erros num formato só (Problem Details) | OpenAPI, contrato de API, geração de clientes |
 | Sample API | Chat e agente com **SSE streaming**, RAG, página de testes | Streaming de tokens, UX de latência, tool calling, agent loop |
 | Testes | Mascaramento, validação de documentos, streaming, chunker | Testes automatizados |
 
@@ -888,6 +889,58 @@ dotnet run --project tools/AiKit.CodeReview -- --avaliar tools/AiKit.CodeReview/
 
 **"Nenhum ponto" não é "sem defeito":** ele vê um trecho por vez e deixa passar parte dos problemas (medição no
 [roteiro](docs/ROTEIRO.md)). Trecho que não deu tempo de ler aparece no resumo da execução.
+
+## 4.13 Contrato OpenAPI e erros padronizados (`AiKit.OpenApi`, desde a 0.22)
+
+O contrato diz a outros programas o que cada rota recebe, responde e recusa. Ele é **gerado das rotas de verdade**: não há
+arquivo escrito à mão para ficar desatualizado.
+
+```csharp
+builder.Services.AddAiKitOpenApi(builder.Configuration);   // desligado por padrão: AiKit:OpenApi:Enabled
+
+app.UseAiKitProblems();      // antes de UseAuthentication: erros que nascem fora das rotas também saem padronizados
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapAiKitOpenApi();       // /openapi.json e /swagger
+```
+
+No exemplo, os perfis `escritorio` e `casa` já ligam: http://localhost:5280/openapi.json e http://localhost:5280/swagger.
+A cópia versionada fica em [docs/openapi.json](docs/openapi.json).
+
+**Gerar um cliente** (o [Kiota](https://learn.microsoft.com/openapi/kiota/overview), da Microsoft, atende as três linguagens):
+
+```powershell
+dotnet tool install --global Microsoft.OpenApi.Kiota
+kiota generate -l CSharp     -d http://localhost:5280/openapi.json -c AiKitClient -n AiKit.Client -o ./Cliente
+kiota generate -l Python     -d http://localhost:5280/openapi.json -c AiKitClient -n aikit_client -o ./cliente_py
+kiota generate -l TypeScript -d http://localhost:5280/openapi.json -c AiKitClient -n aikit -o ./cliente-ts
+```
+
+```csharp
+// dotnet add package Microsoft.Kiota.Bundle
+var ai = new AiKitClient(new HttpClientRequestAdapter(new AnonymousAuthenticationProvider()) { BaseUrl = "http://localhost:5280" });
+try
+{
+    var r = await ai.Aikit.Grafo.Impacto.GetAsync(q => q.QueryParameters.Alvo = "ficha.data_nascimento");
+}
+catch (ApiProblem e) when (e.Codigo == "nao_encontrado") { /* o código é estável; o texto (e.Detail) pode mudar */ }
+```
+
+**Quem pode chamar** (`securitySchemes` e `x-aikit-acesso` em cada rota):
+
+| Situação | No contrato |
+|---|---|
+| Módulo com `Policy` | `loginDoSistema`: cookie ou bearer, conforme `AiKit:OpenApi:Login` |
+| Módulo sem `Policy` | `so-local`: só responde na própria máquina; de fora, 403 `so_local` |
+| Rota que altera estado | `tokenAntifalsificacao` + cookie, os dois obtidos em `GET …/config` |
+| MCP e gRPC | `chavePorSistema`: citada no contrato, mas as rotas ficam nos contratos próprios deles |
+
+- **Erros:** sempre `application/problem+json` com `type`, `title`, `status`, `detail` e `codigo`. Lista e o que fazer em cada um:
+  [docs/ERROS.md](docs/ERROS.md), que também diz **o que mudou na 0.22**.
+- **Suas rotas** entram no contrato com `app.MapGroup("/minhas").Protect("minha-politica", "")` (exige a política **e** documenta) e,
+  em cada rota, `.Operation("minhaRota", "O que faz").Produces<Tipo>()`. `.WithAccess(...)` sozinho **só documenta, não protege**.
+  Rota sem nenhum dos dois não aparece: o contrato não revela o resto do sistema.
+- **No CI:** rota sem contrato, resposta diferente do esquema ou mudança não registrada em `docs/openapi.json` derrubam o teste.
 
 ## 5. Roteiro: um piloto por sistema
 

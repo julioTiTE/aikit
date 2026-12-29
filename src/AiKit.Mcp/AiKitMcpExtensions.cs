@@ -62,8 +62,7 @@ public static class AiKitMcpExtensions
                 client = "localhost";
             if (client is null)
             {
-                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                await ctx.Response.WriteAsJsonAsync(new { erro = "Chave do MCP ausente ou inválida (Authorization: Bearer <chave>)." });
+                await ApiProblems.Problem(401, ApiErrors.Unauthenticated, "Chave do MCP ausente ou inválida (Authorization: Bearer <chave>).").ExecuteAsync(ctx);
                 return;
             }
             ctx.Items[McpAccess.ClientItem] = client;

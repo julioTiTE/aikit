@@ -6,7 +6,8 @@
       "launchBrowser": true,
       "applicationUrl": "http://localhost:5280",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Escritorio"
+        "ASPNETCORE_ENVIRONMENT": "Escritorio",
+        "AiKit__OpenApi__Enabled": "true"
       }
     },
     "casa": {
@@ -14,7 +15,8 @@
       "launchBrowser": true,
       "applicationUrl": "http://localhost:5280",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "AiKit__OpenApi__Enabled": "true"
       }
     },
     "grpc": {

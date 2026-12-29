@@ -22,6 +22,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - `src/AiKit.Sqs`: fila de indexação no Amazon SQS/LocalStack (`AddAiKitIngestSqs`); filas criadas pelo Terraform. Testes com `AIKIT_TEST_SQS` (ElasticMQ no CI).
 - `src/AiKit.Mcp`: servidor MCP genérico (SDK oficial C#); expõe as mesmas ferramentas do `IAssistantToolset`.
 - `src/AiKit.Grpc`: o assistente (`Ask`, streaming) e as ferramentas de leitura por gRPC (`AddAiKitGrpc`, desligado por padrão, porta 5281 só dele). Contrato em `protos/aikit/v1/aikit.proto`: número de campo nunca muda nem é reaproveitado. Chave e execução de ferramentas são comuns ao MCP: `ClientKeys` e `ExposedTools` (AiKit.AspNetCore). Mensagem de erro do gRPC vai para o log: nunca repetir nela texto de quem chamou. Cliente de exemplo em `samples/AiKit.Sample.GrpcClient`.
+- `src/AiKit.OpenApi`: contrato OpenAPI 3.1 das rotas HTTP (`AddAiKitOpenApi`, `MapAiKitOpenApi`: `/openapi.json` e `/swagger`, desligado por padrão). Rota nova: `.Protect(...)` ou `.WithAccess(...)`, mais `.Operation(id, resumo)`, `.Produces<Tipo>()` e `.Fails(status)` (`ApiContract`, no AiKit.AspNetCore); o id não muda depois de publicado. Rota só da tela: `.ExcludeFromDescription()` e a lista `ForaDoContrato` em `ContratoTests`. Mudou o contrato de propósito: rode os testes com `AIKIT_GRAVAR_CONTRATO=1`, que regravam `docs/openapi.json`.
 - `src/AiKit.Observability`: OpenTelemetry (OTLP) em uma linha (`AddAiKitObservability`). Fonte e medidor "AiKit" em `AiKitTelemetry` (AiKit.Core).
 - `deploy/helm/aikit` + `deploy/kind/cluster.yaml` + `scripts/kind.ps1`: Kubernetes de laboratório (2 réplicas, Redis/PostgreSQL opcionais); testado no `kubernetes.yml`.
 - `infra/terraform`: SQS + DLQ, alarme → SNS, IAM de menor privilégio; testado no `terraform.yml` (fmt, validate, tflint, checkov, apply no LocalStack 4.14.0).
@@ -47,6 +48,7 @@ de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema 
 - Segredos (chaves do MCP/gateway, connection strings) só em variáveis de ambiente ou user-secrets.
 - Comentários e mensagens ao usuário em português do Brasil.
 - Ao mudar pacotes publicados, suba `<Version>` em `Directory.Build.props`.
+- Erro de rota HTTP sai sempre por `ApiProblems.Problem(status, código, texto)` (Problem Details); código novo entra em `ApiErrors` e em `docs/ERROS.md`. Mensagem de exceção interna nunca vai na resposta.
 - Versão de pacote NuGet só em `Directory.Packages.props`, exata (nunca `5.*`); o `.csproj` traz só o nome. Versão nova entra por PR do Dependabot, com CI verde.
 - Tecnologia nova entra desligada por padrão: ativação por appsettings/variável (e recurso no `aikit.ps1` + profile no compose se precisar de Docker) e fallback que roda sem Docker (modo escritório). Atualize a tabela de `docs/AMBIENTES.md` e o status em `docs/ROTEIRO.md`.
 

@@ -324,7 +324,7 @@ if (-not $SoVerificar) { foreach ($k in $ativos) { if ($catalogo[$k].Depois) { &
 # ── 3. Resumo e execução ──
 Titulo "Pronto"
 Write-Host "  Modelo:       $Modelo  (embeddings: $Embeddings)"
-Write-Host "  Exemplo:      http://localhost:5280  (agente: /agente.html, Studio: /aikit/studio)"
+Write-Host "  Exemplo:      http://localhost:5280  (agente: /agente.html, Studio: /aikit/studio, contrato: /swagger)"
 foreach ($k in $ativos) { foreach ($l in $catalogo[$k].Links) { Write-Host "  $l" } }
 if ($SoVerificar) { Write-Host ""; Ok "Só verificação (-SoVerificar): nada foi iniciado."; exit 0 }
 

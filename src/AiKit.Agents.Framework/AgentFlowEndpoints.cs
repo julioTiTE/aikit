@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AiKit.AspNetCore;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -29,7 +30,7 @@ public static class AgentFlowEndpoints
         return services;
     }
 
-    public sealed record StartBody(Dictionary<string, string>? Dados);
+    public sealed record StartBody(Dictionary<string, string>? Dados = null);
 
     public static IEndpointRouteBuilder MapAiKitAgentFlows(this IEndpointRouteBuilder app)
     {
@@ -37,25 +38,27 @@ public static class AgentFlowEndpoints
         var o = app.ServiceProvider.GetRequiredService<IOptions<AgentOptions>>().Value;
         if (!flows.Enabled || !o.Enabled) return app;
 
-        var group = AgentEndpoints.ProtectedGroup(app, o).MapGroup("/fluxos");
+        var group = AgentEndpoints.ProtectedGroup(app, o).MapGroup("/fluxos").WithTags("Fluxos");
 
         // Os fluxos que existem e as pausas esperando este operador
-        group.MapGet("/", (HttpContext ctx, AgentFlowHost host) => Results.Json(new
-        {
-            fluxos = host.Flows.Select(f => new { f.Name, f.Description, f.Inputs }),
-            pendentes = host.Pending(AgentEndpoints.OperatorOf(ctx)),
-            horas = flows.ApprovalHours,
-        }, Json));
+        group.MapGet("/", (HttpContext ctx, AgentFlowHost host) => Results.Json(new FlowListResponse(
+            [.. host.Flows.Select(f => new FlowInfo(f.Name, f.Description, f.Inputs))],
+            [.. host.Pending(AgentEndpoints.OperatorOf(ctx))],
+            flows.ApprovalHours), Json))
+            .Produces<FlowListResponse>().Operation("fluxosListar", "Fluxos que existem e pausas esperando este operador");
 
         group.MapPost("/{nome}", async (string nome, StartBody body, HttpContext ctx, IAntiforgery antiforgery, AgentFlowHost host) =>
         {
             if (await AgentEndpoints.CheckAntiforgeryAsync(ctx, antiforgery, o) is { } bad) return bad;
             var r = await host.StartAsync(nome, AgentEndpoints.OperatorOf(ctx), body.Dados ?? [], ctx.RequestAborted);
-            return Results.Json(r, Json, statusCode: r.Status == "invalido" ? 400 : 200);
-        });
+            return r.Status == "invalido" ? ApiProblems.Problem(400, ApiErrors.Invalid, r.Message, ("message", r.Message)) : Results.Json(r, Json);
+        }).WithAntiforgeryToken(o.ValidateAntiforgery).Produces<FlowStatus>().Fails(400)
+          .Operation("fluxoIniciar", "Inicia um fluxo com aprovação", "Vai até a primeira pausa: \"aguardando\", com a aprovação pendente em \"pending\".");
 
-        group.MapPost("/{id}/aprovar", (string id, HttpContext ctx, IAntiforgery antiforgery, AgentFlowHost host) => Decide(id, true, ctx, antiforgery, host, o));
-        group.MapPost("/{id}/recusar", (string id, HttpContext ctx, IAntiforgery antiforgery, AgentFlowHost host) => Decide(id, false, ctx, antiforgery, host, o));
+        group.MapPost("/{id}/aprovar", (string id, HttpContext ctx, IAntiforgery antiforgery, AgentFlowHost host) => Decide(id, true, ctx, antiforgery, host, o))
+            .WithAntiforgeryToken(o.ValidateAntiforgery).Produces<FlowStatus>().Fails(409).Operation("fluxoAprovar", "Aprova a pausa e segue o fluxo");
+        group.MapPost("/{id}/recusar", (string id, HttpContext ctx, IAntiforgery antiforgery, AgentFlowHost host) => Decide(id, false, ctx, antiforgery, host, o))
+            .WithAntiforgeryToken(o.ValidateAntiforgery).Produces<FlowStatus>().Fails(409).Operation("fluxoRecusar", "Recusa a pausa e encerra o fluxo");
         return app;
     }
 
@@ -63,6 +66,6 @@ public static class AgentFlowEndpoints
     {
         if (await AgentEndpoints.CheckAntiforgeryAsync(ctx, antiforgery, o) is { } bad) return bad;
         var r = await host.DecideAsync(id, AgentEndpoints.OperatorOf(ctx), approve, ctx.RequestAborted);
-        return Results.Json(r, Json, statusCode: r.Status == "invalido" ? 409 : 200);
+        return r.Status == "invalido" ? ApiProblems.Problem(409, ApiErrors.Conflict, r.Message, ("message", r.Message)) : Results.Json(r, Json);
     }
 }

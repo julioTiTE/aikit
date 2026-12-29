@@ -25,6 +25,7 @@ COPY src/AiKit.Sqs/AiKit.Sqs.csproj src/AiKit.Sqs/
 COPY src/AiKit.Graph/AiKit.Graph.csproj src/AiKit.Graph/
 COPY src/AiKit.Graph.Neo4j/AiKit.Graph.Neo4j.csproj src/AiKit.Graph.Neo4j/
 COPY src/AiKit.Grpc/AiKit.Grpc.csproj src/AiKit.Grpc/
+COPY src/AiKit.OpenApi/AiKit.OpenApi.csproj src/AiKit.OpenApi/
 COPY samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj samples/AiKit.Sample.Api/
 RUN dotnet restore samples/AiKit.Sample.Api/AiKit.Sample.Api.csproj
 COPY src/ src/

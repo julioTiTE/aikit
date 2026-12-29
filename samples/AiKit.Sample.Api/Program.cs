@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AiKit.Core;
 using AiKit.Core.Governance;
 using AiKit.Agents;
@@ -9,6 +10,7 @@ using AiKit.Grpc;
 using AiKit.AspNetCore;
 using AiKit.Mcp;
 using AiKit.Observability;
+using AiKit.OpenApi;
 using AiKit.Agents.Postgres;
 using AiKit.Redis;
 using AiKit.RabbitMQ;
@@ -18,6 +20,7 @@ using AiKit.Rag.Whisper;
 using AiKit.Sample.Api;
 using AiKit.Studio;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -69,6 +72,9 @@ builder.Services.AddHealthChecks();   // /health: o processo está de pé (sonda
 // Traces e métricas (OpenTelemetry → coletor → Jaeger/Prometheus/Grafana). Liga com AiKit:Observability:Enabled
 // ou com o perfil "observabilidade"; a pilha local está em deploy/observability (docker compose).
 builder.Services.AddAiKitObservability(builder.Configuration);
+// R11: contrato OpenAPI 3.1 gerado das rotas (/openapi.json) e a tela para explorar (/swagger). Desligado no kit; os perfis
+// "escritorio" e "casa" ligam com AiKit__OpenApi__Enabled. Sem política, só abre nesta máquina.
+builder.Services.AddAiKitOpenApi(builder.Configuration);
 
 var app = builder.Build();
 
@@ -76,26 +82,19 @@ var app = builder.Build();
 // Sem Postgres/embeddings, só registra um aviso: chat e agente continuam funcionando.
 app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => RagSeeder.SeedAsync(app)));
 
-// Erro de política LGPD vira 422 com explicação
-app.Use(async (ctx, next) =>
-{
-    try { await next(); }
-    catch (SensitiveDataBlockedException ex) when (!ctx.Response.HasStarted)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
-        await ctx.Response.WriteAsJsonAsync(new { erro = ex.Message, tipos = ex.Types });
-    }
-    // R10: cota de tokens do usuário esgotada (AiKit:Security:TokenBudget) vira 429
-    catch (AiKit.Core.Security.TokenBudgetExceededException ex) when (!ctx.Response.HasStarted)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        await ctx.Response.WriteAsJsonAsync(new { erro = ex.Message });
-    }
-});
+// Todo erro no mesmo formato (Problem Details, com "codigo"): LGPD vira 422, cota 429, servidor de IA fora do ar 503…
+app.UseAiKitProblems();
 
 // A tela (wwwroot/index.html) é HTML/CSS/JS puro: o mesmo visual do protótipo, ligado ao backend real
 // ─────────────────────── MCP: as ferramentas para Claude, Copilot, Cursor ───────────────────────
-app.MapHealthChecks("/health");
+// /health como rota comum (e não MapHealthChecks) para entrar no contrato; responde o mesmo texto e os mesmos status
+app.MapGet("/health", async (HealthCheckService saude, HttpContext http, CancellationToken ct) =>
+{
+    var r = await saude.CheckHealthAsync(ct);
+    http.Response.Headers.CacheControl = "no-store, no-cache";
+    return Results.Text(r.Status.ToString(), "text/plain", statusCode: r.Status == HealthStatus.Unhealthy ? 503 : 200);
+}).WithAccess(ApiAccess.Open).WithTags("Saúde").Produces<string>(200, "text/plain").Produces<string>(503, "text/plain")
+  .Operation("saude", "O processo está de pé? (sonda do Docker e do Kubernetes)");
 app.MapAiKitMcp();
 app.MapAiKitGrpc();     // nada muda com AiKit:Grpc:Enabled = false (padrão)
 app.MapAiKitStudio();
@@ -103,6 +102,7 @@ app.MapAiKitReview();   // /aikit/revisor: review.js, config e POST /{folha} (ex
 app.MapAiKitAgents();   // /aikit/agente: run, pending, approve/{id}, reject/{id}, memoria (exemplo em wwwroot/agente.html)
 app.MapAiKitAgentFlows();   // /aikit/agente/fluxos (exemplo em wwwroot/fluxos.html)
 app.MapAiKitGraph();        // /aikit/grafo: status, buscar, impacto, relacoes (exemplo em wwwroot/grafo.html)
+app.MapAiKitOpenApi();      // /openapi.json e /swagger (nada muda com AiKit:OpenApi:Enabled = false, o padrão)
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -110,79 +110,89 @@ app.UseStaticFiles();
 // ─────────────────────── 0. Endpoint único da tela ───────────────────────
 app.MapPlayground();
 
+// Laboratório: rotas abertas, sem login. Num sistema real, troque por .Protect(politica, …).
+// WithAccess põe a rota no contrato; Operation dá o nome do método no cliente gerado.
+var api = app.MapGroup("").WithAccess(ApiAccess.Open).Fails(500);
+var conversa = api.MapGroup("").WithTags("Chat").Fails(400, 422, 429, 503);
+var rag_ = api.MapGroup("/api/rag").WithTags("RAG");
+
 // ─────────────────────────────── 1. Chat ───────────────────────────────
 
-app.MapPost("/api/chat", async (ChatRequest req, IChatClient chat, CancellationToken ct) =>
+conversa.MapPost("/api/chat", async (ChatRequest req, IChatClient chat, CancellationToken ct) =>
 {
     var response = await chat.GetResponseAsync(req.ToMessages(), AiKitChatOptions.ForFeature("sample.chat", req.SensitiveTerms), ct);
-    return Results.Ok(new { texto = response.Text, modelo = response.ModelId });
-});
+    return Results.Ok(new ChatResposta(response.Text, response.ModelId));
+}).Produces<ChatResposta>().Operation("chat", "Conversa com o modelo, com a resposta inteira");
 
 // Streaming via SSE: o usuário vê a resposta sendo escrita (UX para latência)
-app.MapPost("/api/chat/stream", async (ChatRequest req, IChatClient chat, HttpContext http, CancellationToken ct) =>
+conversa.MapPost("/api/chat/stream", async (ChatRequest req, IChatClient chat, HttpContext http, CancellationToken ct) =>
 {
     var stream = chat.GetStreamingResponseAsync(req.ToMessages(), AiKitChatOptions.ForFeature("sample.chat.stream", req.SensitiveTerms), ct);
     await Sse.WriteAsync(http, Sse.Texts(stream, ct), ct);
-});
+}).ProducesEvents().Operation("chatStream", "Conversa com o modelo, em streaming", "Eventos: token (pedaço da resposta) e done.");
 
 // ─────────────────────────────── 2. RAG ────────────────────────────────
 
-app.MapPost("/api/rag/ingest", async (IngestRequest req, RagService rag, CancellationToken ct) =>
-    Results.Ok(new { fonte = req.Source, trechos = await rag.IngestAsync(req.Source, req.Text, ct) }));
+rag_.MapPost("/ingest", async (IngestRequest req, RagService rag, CancellationToken ct) =>
+    Results.Ok(new FonteIndexada(req.Source, await rag.IngestAsync(req.Source, req.Text, ct))))
+    .Produces<FonteIndexada>().Fails(400, 503).Operation("ragIndexar", "Indexa um texto na hora");
 
 // Pela fila: responde 202 (recebido) na hora; o worker indexa depois. Veja em /api/rag/sources quando aparecer.
-app.MapPost("/api/rag/ingest/fila", async (IngestRequest req, IIngestQueue fila, CancellationToken ct) =>
+rag_.MapPost("/ingest/fila", async (IngestRequest req, IIngestQueue fila, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(req.Source) || string.IsNullOrWhiteSpace(req.Text))
-        return Results.BadRequest(new { erro = "Informe a fonte e o texto." });
+        return ApiProblems.Problem(400, ApiErrors.Invalid, "Informe a fonte e o texto.");
     return await Enfileirar(fila, [IngestJob.ForText(req.Source.Trim(), req.Text)], ct);
-});
+}).Produces<PedidosAceitos>(202).Fails(400, 503).Operation("ragIndexarPelaFila", "Põe um texto na fila de indexação");
 
 // Reindexa a pasta docs/ pela fila: um pedido por arquivo (o worker lê o arquivo: a mensagem leva só o caminho)
-app.MapPost("/api/rag/ingest/pasta", async (IIngestQueue fila, RagService rag, IWebHostEnvironment env, CancellationToken ct) =>
+rag_.MapPost("/ingest/pasta", async (IIngestQueue fila, RagService rag, IWebHostEnvironment env, CancellationToken ct) =>
 {
     var pasta = Path.Combine(env.ContentRootPath, "docs");
     var pedidos = Directory.Exists(pasta)
         ? Directory.EnumerateFiles(pasta).Where(rag.IsSupported).OrderBy(f => f).Select(IngestJob.ForFile).ToList()
         : [];
     return await Enfileirar(fila, pedidos, ct);
-});
+}).Produces<PedidosAceitos>(202).Fails(503).Operation("ragReindexarPasta", "Põe na fila todos os arquivos da pasta docs/");
 
 // Estado da fila em memória (pendentes e erros, só metadados). Na fila externa, o painel do RabbitMQ mostra isso.
-app.MapGet("/api/rag/fila", (IIngestQueue fila) => fila is InProcessIngestQueue memoria
-    ? Results.Ok(new { fila = fila.Name, pendentes = memoria.Pending, erros = memoria.Failures })
-    : Results.Ok(new { fila = fila.Name, painel = "http://localhost:15672 (filas aikit.ingestao, .espera e .erros)" }));
+rag_.MapGet("/fila", (IIngestQueue fila) => Results.Ok(fila is InProcessIngestQueue memoria
+    ? new SituacaoDaFila(fila.Name, memoria.Pending, memoria.Failures)
+    : new SituacaoDaFila(fila.Name, Painel: "http://localhost:15672 (filas aikit.ingestao, .espera e .erros)")))
+    .Produces<SituacaoDaFila>().Operation("ragFila", "Situação da fila de indexação");
 
 static async Task<IResult> Enfileirar(IIngestQueue fila, List<IngestJob> pedidos, CancellationToken ct)
 {
     try
     {
         foreach (var p in pedidos) await fila.EnqueueAsync(p, ct);
-        return Results.Accepted(value: new { fila = fila.Name, pedidos = pedidos.Select(p => new { id = p.Id, fonte = p.Source, tipo = p.Kind }) });
+        return Results.Accepted(value: new PedidosAceitos(fila.Name, [.. pedidos.Select(p => new PedidoAceito(p.Id, p.Source, p.Kind))]));
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
-        return Results.Json(new { erro = "Fila de indexação indisponível agora. Tente de novo em instantes." }, statusCode: 503);
+        return ApiProblems.Problem(503, ApiErrors.Unavailable, "Fila de indexação indisponível agora. Tente de novo em instantes.");
     }
 }
 
-app.MapGet("/api/rag/sources", async (IVectorStore store, CancellationToken ct) =>
-    Results.Ok((await store.ListSourcesAsync(ct)).Select(s => new { fonte = s.Source, trechos = s.Chunks })));
+rag_.MapGet("/sources", async (IVectorStore store, CancellationToken ct) =>
+    Results.Ok((await store.ListSourcesAsync(ct)).Select(s => new FonteIndexada(s.Source, s.Chunks))))
+    .Produces<IReadOnlyList<FonteIndexada>>().Fails(503).Operation("ragFontes", "Fontes que estão na base");
 
-app.MapPost("/api/rag/ask", async (AskRequest req, RagService rag, CancellationToken ct) =>
-    Results.Ok(await rag.AskAsync(req.Question, ct)));
+rag_.MapPost("/ask", async (AskRequest req, RagService rag, CancellationToken ct) =>
+    Results.Ok(await rag.AskAsync(req.Question, ct)))
+    .Produces<RagAnswer>().Fails(400, 422, 429, 503).Operation("ragPerguntar", "Responde com base nos documentos, citando as fontes");
 
-app.MapPost("/api/rag/ask/stream", async (AskRequest req, RagService rag, HttpContext http, CancellationToken ct) =>
+rag_.MapPost("/ask/stream", async (AskRequest req, RagService rag, HttpContext http, CancellationToken ct) =>
 {
     var sources = await rag.SearchAsync(req.Question, ct);
     await Sse.WriteAsync(http, rag.AskStreamingAsync(req.Question, sources, ct), ct,
         firstEvent: ("sources", JsonSerializer.Serialize(sources)));
-});
+}).ProducesEvents().Fails(400, 422, 429, 503).Operation("ragPerguntarStream", "Responde com base nos documentos, em streaming", "Eventos: sources (as fontes), token (pedaço da resposta) e done.");
 
 // ─────────────────────── 3. Agente com ferramentas ───────────────────────
 // O modelo decide quais funções C# chamar; o FunctionInvocation do pipeline executa e devolve.
 
-app.MapPost("/api/agent/stream", async (ChatRequest req, IChatClient chat, HttpContext http, CancellationToken ct) =>
+conversa.MapPost("/api/agent/stream", async (ChatRequest req, IChatClient chat, HttpContext http, CancellationToken ct) =>
 {
     var options = AiKitChatOptions.ForFeature("sample.agent", req.SensitiveTerms);
     options.Tools = SampleTools.All;
@@ -193,7 +203,7 @@ app.MapPost("/api/agent/stream", async (ChatRequest req, IChatClient chat, HttpC
 
     var stream = chat.GetStreamingResponseAsync(messages, options, ct);
     await Sse.WriteAsync(http, Sse.Texts(stream, ct), ct);
-});
+}).ProducesEvents().Operation("agenteStream", "Conversa em que o modelo chama funções C#, em streaming", "Eventos: token (pedaço da resposta) e done.");
 
 app.Run();
 
@@ -223,3 +233,18 @@ public partial class Program
         !string.IsNullOrWhiteSpace(c["AiKit:Ingest:Sqs:QueueUrl"]) || !string.IsNullOrWhiteSpace(c["AiKit:Ingest:Sqs:QueueName"]);
 }
 public sealed record AskRequest(string Question);
+
+public sealed record ChatResposta(string Texto, string? Modelo);
+
+public sealed record FonteIndexada(string Fonte, long Trechos);
+
+public sealed record PedidosAceitos(string Fila, IReadOnlyList<PedidoAceito> Pedidos);
+
+public sealed record PedidoAceito(string Id, string Fonte, string Tipo);
+
+/// <summary>Fila em memória: pendentes e erros. Fila externa: só o endereço do painel.</summary>
+public sealed record SituacaoDaFila(
+    string Fila,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Pendentes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IngestFailure>? Erros = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Painel = null);
