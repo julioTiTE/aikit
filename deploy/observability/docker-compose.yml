@@ -46,7 +46,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:13.4.0
+    image: grafana/grafana:13.4.1
     environment:
       # Laboratório: abre sem login, só leitura + Explore. Admin: usuário admin, senha da variável (padrão "admin")
       GF_AUTH_ANONYMOUS_ENABLED: "true"
@@ -73,7 +73,7 @@ services:
   # Só a tela tem porta na máquina; os bancos abaixo são só dele e ficam na rede do compose.
   # Senhas de LABORATÓRIO, como no docker-compose.yml da raiz. Em servidor: variáveis próprias e TLS.
   langfuse-web:
-    image: langfuse/langfuse:4.104.0
+    image: langfuse/langfuse:4.105.0
     profiles: ["langfuse"]
     depends_on: &langfuse-depende
       langfuse-postgres: { condition: service_healthy }
@@ -125,7 +125,7 @@ services:
     restart: unless-stopped
 
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.104.0
+    image: langfuse/langfuse-worker:4.105.0
     profiles: ["langfuse"]
     depends_on: *langfuse-depende
     environment: *langfuse-ambiente
@@ -151,7 +151,7 @@ services:
     restart: unless-stopped
 
   langfuse-redis:
-    image: redis:7.4-alpine
+    image: redis:8.12-alpine
     profiles: ["langfuse"]
     command: ["redis-server", "--requirepass", "langfuse", "--maxmemory-policy", "noeviction"]
     healthcheck: { test: ["CMD", "redis-cli", "-a", "langfuse", "--no-auth-warning", "ping"], interval: 3s, timeout: 5s, retries: 20 }
