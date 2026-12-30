@@ -15,7 +15,7 @@ public sealed class WhisperOptions
     public string Language { get; set; } = "pt";
 
     /// <summary>
-    /// Palavras que o modelo não conhece e costuma escrever errado: siglas e nomes de sistemas ("SIVA, CNES, DNV").
+    /// Palavras que o modelo não conhece e costuma escrever errado: siglas e nomes de sistemas ("CNES, DNV, CID").
     /// Nunca coloque nome de pessoa.
     /// </summary>
     public string? Vocabulary { get; set; }

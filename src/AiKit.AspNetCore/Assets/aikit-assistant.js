@@ -225,7 +225,7 @@
             });
     }
 
-    // "Fonte: Regras do SIVA" discreto; clique mostra o trecho usado
+    // "Fonte: Regras do Sistema de Notificações" discreto; clique mostra o trecho usado
     function showSources(box, all, numbers) {
         var used = all.filter(function (s) { return numbers.indexOf(s.number) >= 0; });
         if (!used.length) return;

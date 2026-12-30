@@ -4,10 +4,10 @@
 // vetorial, prompt) e mede: conteúdo esperado, erros proibidos, citação de fontes, fonte certa,
 // recusa fora do tema e latência. Gera relatório .md + .json e compara com a rodada anterior.
 //
-// Exemplo (SIVA):
+// Exemplo (Sistema de Notificações):
 //   dotnet run --project C:\IA\aikit\tools\AiKit.Eval -- `
-//     --root C:\ProjetosSMS\SIVA-Novo\code\src\Siva.Web `
-//     --perguntas C:\ProjetosSMS\SIVA-Novo\code\avaliacao\siva-perguntas.json
+//     --root C:\Projetos\Notificacoes\src\Notificacoes.Web `
+//     --perguntas C:\Projetos\Notificacoes\avaliacao\notificacoes-perguntas.json
 //
 // Opções:
 //   --root <pasta>          pasta do sistema (lê appsettings.json + appsettings.Development.json; caminhos relativos partem daqui)
@@ -20,7 +20,7 @@
 //   --so <prefixo>          roda só os casos cujo Id começa com o prefixo (ex.: ocorr)
 //   --juiz                  liga o "LLM como juiz" (nota 0-2 contra o campo "esperado")
 //   --modelo-juiz <nome>    modelo do juiz (padrão: o mesmo do chat)
-//   --prefixo-etapa <fmt>   como a etapa entra na consulta (padrão: "[Etapa da ficha: {0}] ", igual ao SIVA)
+//   --prefixo-etapa <fmt>   como a etapa entra na consulta (padrão: "[Etapa da ficha: {0}] ", igual ao Sistema de Notificações)
 //   --min <0-100>           falha (exit code 1) se a taxa de acerto ficar abaixo disso (útil no CI)
 //   --prompt <arquivo>      usa outro arquivo de prompt só nesta rodada (relativo ao --root)
 //   --lembrete <texto>      troca o lembrete depois da pergunta (QuestionReminder); "nenhum" = sem lembrete

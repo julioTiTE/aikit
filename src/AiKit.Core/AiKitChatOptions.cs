@@ -9,7 +9,7 @@ public static class AiKitChatOptions
     public const string FeatureKey = "aikit.feature";
 
     /// <summary>
-    /// Ex.: AiKitChatOptions.ForFeature("samu.resumo-ocorrencia", sensitiveTerms: [paciente.Nome])
+    /// Ex.: AiKitChatOptions.ForFeature("urgencia.resumo-ocorrencia", sensitiveTerms: [paciente.Nome])
     /// - feature: aparece na auditoria (custo/uso por funcionalidade)
     /// - sensitiveTerms: valores que o seu sistema sabe que são pessoais (nome do paciente, da mãe...)
     /// </summary>

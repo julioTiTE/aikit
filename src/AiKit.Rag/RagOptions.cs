@@ -13,7 +13,7 @@ public sealed class RagOptions
 
     public string ConnectionString { get; set; } = "";
 
-    /// <summary>Tabela dos trechos. Use uma por sistema (ex.: sispro_chunks) se dividir o banco.</summary>
+    /// <summary>Tabela dos trechos. Use uma por sistema (ex.: metas_chunks) se dividir o banco.</summary>
     public string Table { get; set; } = "aikit_chunks";
 
     /// <summary>Tamanho do vetor do modelo de embedding (nomic-embed-text = 768, bge-m3 = 1024, text-embedding-3-small = 1536).</summary>
@@ -76,7 +76,7 @@ public sealed class RagOptions
     public string RefusalRetryReminder { get; set; } =
         "O trecho [{n}] trata do assunto da pergunta. Responda à pergunta usando o que está escrito nele e cite [{n}].";
 
-    /// <summary>Nome da funcionalidade na auditoria (ex.: "siva.assistente").</summary>
+    /// <summary>Nome da funcionalidade na auditoria (ex.: "notificacoes.assistente").</summary>
     public string Feature { get; set; } = "rag.ask";
 
     /// <summary>Resposta quando nenhum trecho passa do limiar de relevância (o modelo nem é chamado).</summary>

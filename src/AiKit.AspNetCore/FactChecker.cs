@@ -29,7 +29,7 @@ public sealed class FactDefinition
     public Dictionary<string, string> Says { get; set; } = [];
 }
 
-/// <summary>Arquivo de fatos de um sistema (ex.: SIVA ia/revisor-fatos.json): o mesmo para o sistema e para a avaliação.</summary>
+/// <summary>Arquivo de fatos de um sistema (ex.: Sistema de Notificações ia/revisor-fatos.json): o mesmo para o sistema e para a avaliação.</summary>
 public sealed class FactSheet
 {
     public string Instructions { get; set; } = "";

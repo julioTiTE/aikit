@@ -3,8 +3,8 @@
 // fichas coerentes e tempo. Gera revisor-<data>.md/.json e compara com a rodada anterior.
 //
 //   dotnet run --project C:\IA\aikit\tools\AiKit.Eval -- `
-//     --root C:\ProjetosSMS\SIVA-Novo\code\src\Siva.Web `
-//     --revisor C:\ProjetosSMS\SIVA-Novo\code\avaliacao\siva-revisor.json
+//     --root C:\Projetos\Notificacoes\src\Notificacoes.Web `
+//     --revisor C:\Projetos\Notificacoes\avaliacao\notificacoes-revisor.json
 
 using System.Diagnostics;
 using System.Globalization;
