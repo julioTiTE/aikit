@@ -136,13 +136,13 @@ const history = [];
 const SUGGESTIONS = {
   chat: [
     "Meu CPF é 529.982.247-25 e meu e-mail é maria.souza@exemplo.com. Como funciona o Cartão SUS?",
-    "Explique o que é o SAMU 192 em duas frases",
+    "Explique o que é uma UBS em duas frases",
   ],
   agent: [
     "Quais unidades existem na zona leste? Minha DUM foi 2026-05-01, qual a idade gestacional?",
     "Que horas são agora em São Paulo?",
   ],
-  rag: ["Como o AiKit protege CPF e CNS antes de enviar ao modelo?", "Como plugo o AiKit no SISPRO?"],
+  rag: ["Como o AiKit protege CPF e CNS antes de enviar ao modelo?", "Como plugo o AiKit no Sistema de Metas?"],
 };
 
 // ── Renderização ─────────────────────────────────────

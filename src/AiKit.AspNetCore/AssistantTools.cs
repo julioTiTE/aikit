@@ -12,7 +12,7 @@ namespace AiKit.AspNetCore;
 
 /// <summary>
 /// Ferramentas que o assistente pode usar para consultar o sistema (function calling).
-/// Cada sistema implementa as suas (ex.: SIVA: CID e unidades; SISPRO: procedimentos) com os serviços que já tem.
+/// Cada sistema implementa as suas (ex.: Sistema de Notificações: CID e unidades; Sistema de Metas: procedimentos) com os serviços que já tem.
 /// Regras: só LEITURA; nunca dado de paciente sem aprovação; o texto que a função devolve é mostrado ao usuário.
 /// </summary>
 public interface IAssistantToolset

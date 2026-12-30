@@ -23,7 +23,7 @@ variable "ambiente" {
 }
 
 variable "prefixo" {
-  description = "Prefixo dos nomes. Um por sistema se dividirem a conta (ex.: sispro → sispro-ingestao)."
+  description = "Prefixo dos nomes. Um por sistema se dividirem a conta (ex.: metas → metas-ingestao)."
   type        = string
   default     = "aikit"
 

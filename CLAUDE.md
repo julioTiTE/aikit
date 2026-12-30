@@ -2,7 +2,7 @@
 
 Kit de IA em .NET 10 para qualquer sistema ASP.NET Core: assistente com RAG, ferramentas,
 revisor de formulário, servidor MCP e avaliação. É público e genérico: **nenhum dado nem código
-de sistemas da SMS-SP entra aqui** (prompts, documentos e fatos de cada sistema ficam no sistema).
+de sistemas reais entra aqui** (prompts, documentos e fatos de cada sistema ficam no sistema).
 
 ## Estrutura
 - `src/AiKit.Core`: provedores (Ollama, OpenAI-compatível), LGPD (mascaramento), auditoria, OpenTelemetry. `Security/`: injeção de prompt (`PromptGuard`) e cota de tokens por usuário (`TokenBudgetChatClient`, `ITokenBudgetStore`). `LostToolCallChatClient`: repete uma vez quando o Ollama descarta uma chamada de ferramenta malformada e devolve vazio.

@@ -1,6 +1,6 @@
 // AiKit.Gateway: a porta de entrada do servidor de IA.
 //
-//   [SIVA] [SISPRO] [SAMU] --(chave de cada sistema)--> :11500 AiKit.Gateway --> 127.0.0.1:11434 Ollama
+//   [Notificações] [Metas] [Urgência] --(chave de cada sistema)--> :11500 AiKit.Gateway --> 127.0.0.1:11434 Ollama
 //
 // - O Ollama não tem senha. Com OLLAMA_HOST=127.0.0.1:11434 ele só aceita a própria máquina; quem vem da rede
 //   passa por aqui e precisa de "Authorization: Bearer <chave do sistema>" (o AiKit manda isso com AiKit:Chat:ApiKey).

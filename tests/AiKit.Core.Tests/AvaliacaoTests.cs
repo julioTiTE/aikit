@@ -9,7 +9,7 @@ public class AvaliacaoTests
     private static readonly FonteUsada[] DuasFontes =
     [
         new(1, "instrutivo.pdf · p. 4", 0.21),
-        new(2, "regras-do-sistema-siva.md", 0.30),
+        new(2, "regras-do-sistema-notificacoes.md", 0.30),
     ];
 
     [Fact]
@@ -91,7 +91,7 @@ public class AvaliacaoSemCitacaoTests
     [Fact]
     public void Sem_citacao_nao_cobra_n_mas_ainda_reprova_citacao_inexistente()
     {
-        var fontes = new[] { new FonteUsada(1, "regras-do-sistema-siva.md", 0.2) };
+        var fontes = new[] { new FonteUsada(1, "regras-do-sistema-notificacoes.md", 0.2) };
         var caso = new CasoAvaliacao { Id = "x", DeveConter = ["horário ignorado"], FonteEsperada = "regras" };
 
         var ok = Verificador.Verificar(caso, "Marque Horário ignorado.", fontes, exigirCitacao: false);

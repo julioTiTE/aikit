@@ -32,7 +32,7 @@ public sealed class AssistantOptions
     public Dictionary<string, string[]> Suggestions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Seletor CSS de onde ler a etapa/tela atual (o texto do elemento). Ex. no SIVA: ".stepper .step.active .lbl".
+    /// Seletor CSS de onde ler a etapa/tela atual (o texto do elemento). Ex. no Sistema de Notificações: ".stepper .step.active .lbl".
     /// Também funciona marcar qualquer elemento com data-aikit-stage="Paciente". Vazio = sem etapa.
     /// </summary>
     public string? StageSelector { get; set; }
@@ -42,7 +42,7 @@ public sealed class AssistantOptions
     public SourceDisplay Sources { get; set; } = SourceDisplay.Cited;
 
     /// <summary>
-    /// Nome amigável dos documentos. Chave = nome do arquivo. Ex.: "regras-do-sistema-siva.md": "Regras do SIVA".
+    /// Nome amigável dos documentos. Chave = nome do arquivo. Ex.: "regras-do-sistema-notificacoes.md": "Regras do Sistema de Notificações".
     /// Sem entrada, usa o nome do arquivo sem extensão. Páginas de PDF viram ", pág. N".
     /// </summary>
     public Dictionary<string, string> SourceNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
