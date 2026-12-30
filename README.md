@@ -38,7 +38,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 | Peça | O que faz | Termos das vagas |
 |---|---|---|
 | `AiProviderFactory` | Troca Ollama ↔ OpenAI/Azure/Gemini só no appsettings | Seleção de fornecedores, LLMs |
-| `GovernanceChatClient` | Mascara CPF (com dígito), CNS, e-mail, telefone, CEP e nomes conhecidos **antes** de enviar; restaura na resposta (inclusive em streaming e nos argumentos das tools). Políticas: `Mask`, `RouteToLocal`, `Block` | LGPD aplicada a IA, governança, segurança |
+| `GovernanceChatClient` | Mascara CPF (com dígito), CNS, e-mail, telefone, CEP e nomes conhecidos **antes** de enviar; restaura na resposta (inclusive em streaming e nos argumentos das tools, que voltam a ser mascarados na ida seguinte). Políticas: `Mask`, `RouteToLocal`, `Block` | LGPD aplicada a IA, governança, segurança |
 | `AuditChatClient` | Usuário, funcionalidade, modelo, tokens, latência, hash do prompt (não guarda o texto) | Observabilidade, custo, rastreabilidade |
 | `AiKit.Observability` | OpenTelemetry em uma linha: traces e métricas do modelo (latência, tokens), agentes, ferramentas, assistente e revisor, **sem dado pessoal**. Pilha pronta em `deploy/observability` (Jaeger, Prometheus, Grafana com painel) | Observabilidade, LLMOps, SRE |
 | `AiKit.Rag` | Chunking, embeddings, pgvector com HNSW, resposta **citando fontes**, limiar de relevância | RAG, embeddings, busca semântica, banco vetorial |
