@@ -17,7 +17,7 @@ Kit reutilizável para colocar IA (chat, RAG, agentes) em qualquer sistema .NET,
 
 ```
  Sistemas .NET Core / .NET 10            Sistemas legados (WebForms/.NET Framework),
- (SISPRO, SAMU Digital, MONITORA...)     outras linguagens, Power Automate...
+ (Metas, Urgência, Notificações...)      outras linguagens, Power Automate...
             │                                          │
    referência NuGet (in-process)              HTTP (AiKit.Sample.Api como gateway)
             │                                          │
@@ -110,7 +110,7 @@ Para usar a nuvem em geral e o modelo local quando houver dado pessoal:
 
 ---
 
-## 4. Plugando num sistema seu (ex.: SISPRO)
+## 4. Plugando num sistema seu (ex.: Sistema de Metas)
 
 ```csharp
 // Program.cs
@@ -125,7 +125,7 @@ public class ResumoAtendimentoService(IChatClient ai)
     public async Task<string> ResumirAsync(Atendimento a, CancellationToken ct)
     {
         var options = AiKitChatOptions.ForFeature(
-            "sispro.resumo-atendimento",
+            "metas.resumo-atendimento",
             sensitiveTerms: [a.Paciente.Nome, a.Paciente.NomeMae]); // o sistema SABE o que é pessoal
 
         var r = await ai.GetResponseAsync(
@@ -146,7 +146,7 @@ builder.Services.AddSingleton<IAiAuditSink, AuditoriaIaSqlSink>(); // singleton:
 
 ### 4.0 Assistente pronto em qualquer sistema (`AiKit.AspNetCore`, desde a 0.2)
 
-O assistente do SIVA virou pacote. Em qualquer sistema ASP.NET Core (.NET 8+), seja MVC, Razor Pages ou Blazor:
+O assistente do Sistema de Notificações virou pacote. Em qualquer sistema ASP.NET Core (.NET 8+), seja MVC, Razor Pages ou Blazor:
 
 1. **Pacotes**: `AiKit.Core`, `AiKit.Rag`, `AiKit.AspNetCore`.
 2. **Program.cs**:
@@ -191,7 +191,7 @@ sugestão respondem na hora. A busca roda com e sem a etapa e junta os dois resu
 **Servidor de IA central com chave por sistema (`tools/AiKit.Gateway`)**: o Ollama fica preso no `127.0.0.1`
 e a rede entra pelo gateway (porta 11500). Cada sistema tem a própria chave (`AiKit:Chat:ApiKey`/`AiKit:Embeddings:ApiKey`,
 enviadas como `Bearer`). Só os endpoints de uso passam (baixar ou apagar modelos pela rede fica bloqueado), e o log mostra
-qual sistema chamou. Protege o servidor mesmo sem firewall. Também é a base do serviço central de IA da SMS.
+qual sistema chamou. Protege o servidor mesmo sem firewall. Também é a base do serviço central de IA da organização.
 
 **Etapa/tela atual** (melhora a busca e escolhe as sugestões): `StageSelector` com um seletor CSS, um elemento com
 `data-aikit-stage="Paciente"` ou, por JavaScript, `AiKitAssistant.setStage("Paciente")`.
@@ -231,7 +231,7 @@ Abra `http://localhost:5280`. Na primeira execução, os arquivos de `docs/` sã
 
 Por que HTML/JS e não Blazor para esta tela: as animações rodam no navegador de qualquer jeito, e o
 Blazor só acrescenta camadas (circuito, interop, CSS isolado, assets estáticos) onde algo pode falhar
-em silêncio. Para um sistema que já é Blazor (ex.: SAMU Digital), os mesmos módulos `aikit-*.js`
+em silêncio. Para um sistema que já é Blazor (ex.: Sistema de Urgência), os mesmos módulos `aikit-*.js`
 podem ser importados via `IJSRuntime` e o endpoint SSE continua o mesmo.
 
 ---
@@ -297,11 +297,11 @@ Na 0.1.6 (pronto para servidores separados):
 
 | # | Sistema | Funcionalidade | Usa do kit | Risco LGPD |
 |---|---|---|---|---|
-| 1 | **SISPRO** | "Pergunte ao manual": RAG sobre manuais, portarias e regras do sistema | Rag | Baixo (sem paciente) |
-| 2 | **SICAD** | Documentação do legado com Claude Code + RAG sobre o código/SQL | Rag | Baixo |
-| 3 | **SAMU Digital** | Copiloto do regulador: resumo da ocorrência e sugestão de classificação; **o humano confirma**. Streaming no Blazor | Core + streaming | Alto → `RouteToLocal` |
-| 4 | **MONITORA SINASC** | Agente que explica inconsistências das DNVs (regras C# como tools + texto do LLM) | Core + tools | Médio |
-| 5 | **SIVA/SH0882** | Servidor **MCP** em C# expondo consultas SIGA (somente leitura) para agentes | Core + MCP | Médio |
+| 1 | **Sistema de Metas** | "Pergunte ao manual": RAG sobre manuais, portarias e regras do sistema | Rag | Baixo (sem paciente) |
+| 2 | **Sistema de Cadastro** | Documentação do legado com Claude Code + RAG sobre o código/SQL | Rag | Baixo |
+| 3 | **Sistema de Urgência** | Copiloto do regulador: resumo da ocorrência e sugestão de classificação; **o humano confirma**. Streaming no Blazor | Core + streaming | Alto → `RouteToLocal` |
+| 4 | **Sistema de Monitoramento de Nascimentos** | Agente que explica inconsistências das DNVs (regras C# como tools + texto do LLM) | Core + tools | Médio |
+| 5 | **Sistema de Notificações** | Servidor **MCP** em C# expondo consultas do cadastro de cidadãos (somente leitura) para agentes | Core + MCP | Médio |
 
 Próximas evoluções do kit:
 - `AiKit.Mcp`: servidor MCP genérico (SDK oficial C# `ModelContextProtocol`)
