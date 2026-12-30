@@ -9,11 +9,11 @@ public class AssistenteTests
     [InlineData("instrutivo.pdf · p. 4", "Instrutivo, pág. 4")]
     [InlineData("aula-1.mp4 · 12:34", "Aula 1, minuto 12:34")]
     [InlineData("aula-1.mp4 · 1:02:03", "Aula 1, minuto 1:02:03")]
-    [InlineData("regras-do-sistema-siva.md", "Regras do SIVA")]
+    [InlineData("regras-do-sistema-notificacoes.md", "Regras do Sistema de Notificações")]
     [InlineData("manual_do_usuario.txt", "Manual do usuario")]
     public void Nome_amigavel_das_fontes(string fonte, string esperado)
     {
-        var nomes = new Dictionary<string, string> { ["regras-do-sistema-siva.md"] = "Regras do SIVA" };
+        var nomes = new Dictionary<string, string> { ["regras-do-sistema-notificacoes.md"] = "Regras do Sistema de Notificações" };
         Assert.Equal(esperado, AssistantEngine.FriendlyName(fonte, nomes));
     }
 

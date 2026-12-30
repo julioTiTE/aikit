@@ -64,7 +64,7 @@ public class BuscaHibridaTests
     {
         string[] nomes = ["alfa", "beta", "gama", "delta"];
         var paginas = nomes.Select((n, i) => string.Join("\n",
-            $"www.prefeitura.sp.gov.br/covisa {i + 1}",
+            $"www.exemplo.gov.br/vigilancia {i + 1}",
             $"Bloco {n}",
             "Nome: ______________",
             "Campo obrigatório.",
@@ -74,7 +74,7 @@ public class BuscaHibridaTests
         var limpas = DocumentLoader.CleanPages(paginas);
 
         Assert.Equal(4, limpas.Count);
-        Assert.All(limpas, p => Assert.DoesNotContain("covisa", p));
+        Assert.All(limpas, p => Assert.DoesNotContain("exemplo.gov.br", p));
         Assert.All(limpas, p => Assert.Contains("Campo obrigatório.", p));
         Assert.All(limpas, p => Assert.DoesNotContain("___", p));
         Assert.Contains("Bloco alfa", limpas[0]);

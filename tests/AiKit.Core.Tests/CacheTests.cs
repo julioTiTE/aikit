@@ -54,14 +54,14 @@ public class CacheTests : IDisposable
     [Fact]
     public void Sobrevive_a_reinicio()
     {
-        _cache.Store("Qual o formato da data?", "Atendimento", V, "dd/mm/aaaa [1]", [new AssistantSource(1, "Regras do SIVA", "...")]);
+        _cache.Store("Qual o formato da data?", "Atendimento", V, "dd/mm/aaaa [1]", [new AssistantSource(1, "Regras do Sistema de Notificações", "...")]);
 
         var outro = new AssistantAnswerCache(
             Options.Create(new AssistantOptions { CacheFile = _arquivo }), new Ambiente(), NullLogger<AssistantAnswerCache>.Instance);
         var achou = outro.Find("qual o formato da data", "Atendimento", V);
 
         Assert.NotNull(achou);
-        Assert.Equal("Regras do SIVA", achou!.Sources[0].Name);
+        Assert.Equal("Regras do Sistema de Notificações", achou!.Sources[0].Name);
     }
 
     [Fact]
