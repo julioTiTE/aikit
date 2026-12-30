@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using AiKit.Core.Pii;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -7,7 +9,7 @@ namespace AiKit.Core.Governance;
 
 /// <summary>
 /// Camada LGPD do pipeline. Fica logo acima do provedor, então TUDO que vai para o modelo
-/// passa por aqui, inclusive resultados de ferramentas (tool calling) em cada volta do agente.
+/// passa por aqui, inclusive chamadas e resultados de ferramentas (tool calling) em cada volta do agente.
 /// </summary>
 public sealed class GovernanceChatClient(
     IChatClient inner,
@@ -132,6 +134,9 @@ public sealed class GovernanceChatClient(
                 {
                     TextContent t => new TextContent(session.Redact(t.Text)),
                     FunctionResultContent r => new FunctionResultContent(r.CallId, session.Redact(r.Result?.ToString())),
+                    // A chamada volta no histórico com o valor real que a ferramenta recebeu. Cópia: quem chamou não perde o dele
+                    FunctionCallContent { Arguments: { Count: > 0 } args } f => new FunctionCallContent(f.CallId, f.Name,
+                        args.ToDictionary(a => a.Key, a => MapArgument(a.Value, session.Redact, numbers: true))),
                     _ => c
                 });
             }
@@ -154,8 +159,7 @@ public sealed class GovernanceChatClient(
                 // A ferramenta precisa do valor real (ex.: buscar paciente pelo CPF de verdade)
                 case FunctionCallContent call when call.Arguments is not null:
                     foreach (var key in call.Arguments.Keys.ToList())
-                        if (call.Arguments[key] is string s)
-                            call.Arguments[key] = session.Restore(s);
+                        call.Arguments[key] = MapArgument(call.Arguments[key], session.Restore, numbers: false);
                     result.Add(call);
                     break;
 
@@ -165,6 +169,49 @@ public sealed class GovernanceChatClient(
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// Aplica a máscara (ou a desfaz) em um argumento. O valor pode ser string ou JSON, conforme o provedor, e ter objetos
+    /// e listas dentro. Sem nada a trocar, devolve o mesmo valor, com o mesmo tipo.
+    /// </summary>
+    private static object? MapArgument(object? value, Func<string, string> map, bool numbers)
+    {
+        switch (value)
+        {
+            case null or bool: return value;
+            case string s: return map(s);
+        }
+
+        var before = JsonSerializer.SerializeToNode(value, AIJsonUtilities.DefaultOptions);
+        var after = MapNode(before, map, numbers);
+        return JsonNode.DeepEquals(before, after) ? value : JsonSerializer.SerializeToElement(after, AIJsonUtilities.DefaultOptions);
+    }
+
+    private static JsonNode? MapNode(JsonNode? node, Func<string, string> map, bool numbers)
+    {
+        switch (node)
+        {
+            case JsonObject o:
+                var copy = new JsonObject();
+                foreach (var (key, child) in o) copy[map(key)] = MapNode(child, map, numbers);
+                return copy;
+
+            case JsonArray a:
+                return new JsonArray([.. a.Select(child => MapNode(child, map, numbers))]);
+
+            case JsonValue v when v.GetValueKind() == JsonValueKind.String:
+                return map(v.GetValue<string>());
+
+            // CPF ou telefone enviado como número também é dado pessoal
+            case JsonValue v when numbers && v.GetValueKind() == JsonValueKind.Number:
+                var text = v.ToJsonString();
+                var masked = map(text);
+                return masked == text ? v.DeepClone() : masked;
+
+            default:
+                return node?.DeepClone();
+        }
     }
 }
 

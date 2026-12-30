@@ -6,7 +6,7 @@ Toda tecnologia entra **desligada por padrão**, com ativação clara e fallback
 
 Status: ✅ pronto · 🚧 em andamento · ⏳ planejado
 
-## O que já existe (até a 0.22.0)
+## O que já existe (até a 0.22.1)
 
 | Pacote | O que faz |
 |---|---|
